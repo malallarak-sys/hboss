@@ -111,6 +111,41 @@ router.delete('/courses/:id/students/:studentId', (req, res) => {
   res.json({ ok: true });
 });
 
+// --- Ventes (achats de cours particuliers payants) ---
+router.get('/orders', (req, res) => {
+  const teacherId = teacherIdForUser(req.user.id);
+  const rows = db.prepare(`
+    SELECT o.*, c.title as course_title, u.name as student_name, u.email as student_email
+    FROM course_orders o
+    JOIN courses c ON o.course_id = c.id
+    JOIN students s ON o.student_id = s.id JOIN users u ON s.user_id = u.id
+    WHERE c.teacher_id = ? ORDER BY o.created_at DESC
+  `).all(teacherId);
+  res.json(rows);
+});
+
+router.patch('/orders/:id', (req, res) => {
+  const teacherId = teacherIdForUser(req.user.id);
+  const order = db.prepare(`
+    SELECT o.* FROM course_orders o JOIN courses c ON o.course_id = c.id WHERE o.id = ? AND c.teacher_id = ?
+  `).get(req.params.id, teacherId);
+  if (!order) return res.status(404).json({ error: 'Commande introuvable' });
+  const { status, payment_note } = req.body;
+  if (!['paid', 'cancelled', 'pending'].includes(status)) return res.status(400).json({ error: 'Statut invalide' });
+  const tx = db.transaction(() => {
+    db.prepare('UPDATE course_orders SET status = ?, payment_note = COALESCE(?, payment_note), paid_at = ? WHERE id = ?')
+      .run(status, payment_note ?? null, status === 'paid' ? new Date().toISOString() : order.paid_at, order.id);
+    if (status === 'paid') {
+      const already = db.prepare('SELECT 1 FROM course_enrollments WHERE course_id = ? AND student_id = ?').get(order.course_id, order.student_id);
+      if (!already) {
+        db.prepare('INSERT INTO course_enrollments (id, course_id, student_id) VALUES (?,?,?)').run(id(), order.course_id, order.student_id);
+      }
+    }
+  });
+  tx();
+  res.json(db.prepare('SELECT * FROM course_orders WHERE id = ?').get(order.id));
+});
+
 // --- Supports ---
 router.get('/courses/:id/supports', (req, res) => {
   res.json(db.prepare('SELECT * FROM supports WHERE course_id = ? ORDER BY created_at DESC').all(req.params.id));

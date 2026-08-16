@@ -8,11 +8,14 @@ export default function StudentSearchSelect({ students, value, onChange, placeho
   const [open, setOpen] = useState(false);
 
   const selected = students.find((s) => s.id === value);
+  const selectedTag = selected && (selected.matricule || selected.registration_number);
 
   const matches = query.trim()
     ? students.filter((s) => {
         const q = query.trim().toLowerCase();
-        return (s.name || '').toLowerCase().includes(q) || (s.matricule || '').toLowerCase().includes(q);
+        return (s.name || '').toLowerCase().includes(q)
+          || (s.matricule || '').toLowerCase().includes(q)
+          || (s.registration_number || '').toLowerCase().includes(q);
       }).slice(0, 8)
     : students.slice(0, 8);
 
@@ -20,8 +23,8 @@ export default function StudentSearchSelect({ students, value, onChange, placeho
     <div className="relative">
       <input
         type="text"
-        placeholder={placeholder || 'Rechercher un élève (nom ou matricule)…'}
-        value={open ? query : (selected ? `${selected.name}${selected.matricule ? ' · ' + selected.matricule : ''}` : query)}
+        placeholder={placeholder || "Rechercher un élève (nom, matricule ou n° d'inscription)…"}
+        value={open ? query : (selected ? `${selected.name}${selectedTag ? ' · ' + selectedTag : ''}` : query)}
         onChange={(e) => { setQuery(e.target.value); setOpen(true); if (value) onChange(''); }}
         onFocus={() => { setOpen(true); setQuery(''); }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -39,7 +42,9 @@ export default function StudentSearchSelect({ students, value, onChange, placeho
               className="px-3 py-2 text-sm hover:bg-brand-light cursor-pointer flex items-center justify-between gap-2"
             >
               <span>{s.name}</span>
-              {s.matricule && <span className="text-xs text-slate-400">{s.matricule}</span>}
+              {(s.matricule || s.registration_number) && (
+                <span className="text-xs text-slate-400">{[s.matricule, s.registration_number].filter(Boolean).join(' · ')}</span>
+              )}
             </div>
           ))}
         </div>

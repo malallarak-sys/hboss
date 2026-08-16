@@ -23,7 +23,8 @@ export default function EstablishmentDashboard() {
   const [subjects, setSubjects] = useState([]);
   const [customSubjectMode, setCustomSubjectMode] = useState(false);
 
-  const [teacherForm, setTeacherForm] = useState({ email: '', name: '', password: '', subject: '' });
+  const [teacherForm, setTeacherForm] = useState({ email: '', name: '', subject: '' });
+  const [newTeacherCredentials, setNewTeacherCredentials] = useState(null);
   const [studentForm, setStudentForm] = useState({ email: '', name: '', password: '', level: '', class_name: '' });
   const [resultForm, setResultForm] = useState({ student_id: '', subject: '', grade: '', period: '', period_type: 'trimestriel' });
   const [annForm, setAnnForm] = useState({ title: '', body: '' });
@@ -44,12 +45,16 @@ export default function EstablishmentDashboard() {
   }, [tab]);
 
   async function addTeacher(e) {
-    e.preventDefault(); setMsg('');
+    e.preventDefault(); setMsg(''); setNewTeacherCredentials(null);
     try {
-      await api.post('/establishment/teachers', teacherForm);
-      setTeacherForm({ email: '', name: '', password: '', subject: '' });
+      const r = await api.post('/establishment/teachers', teacherForm);
+      setTeacherForm({ email: '', name: '', subject: '' });
       loadTeachers(); loadDashboard();
-      setMsg('Professeur ajouté.');
+      if (r.data.generatedPassword) {
+        setNewTeacherCredentials({ email: r.data.email, password: r.data.generatedPassword });
+      } else {
+        setMsg('Professeur rattaché.');
+      }
     } catch (err) { setMsg(err.response?.data?.error || 'Erreur'); }
   }
   async function removeTeacher(id) { await api.delete(`/establishment/teachers/${id}`); loadTeachers(); loadDashboard(); }
@@ -174,14 +179,27 @@ export default function EstablishmentDashboard() {
 
       {tab === 'Personnel' && (
         <div className="mt-6 space-y-6">
+          {newTeacherCredentials && (
+            <div className="card p-4 border-2 border-brand bg-brand-light">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="font-semibold text-brand-dark mb-1">Compte créé — identifiants à transmettre au professeur</div>
+                  <div className="text-sm text-navy">Email : <span className="font-mono font-semibold">{newTeacherCredentials.email}</span></div>
+                  <div className="text-sm text-navy">Mot de passe : <span className="font-mono font-semibold">{newTeacherCredentials.password}</span></div>
+                  <p className="text-xs text-brand-dark mt-2">Ce mot de passe ne sera plus affiché ensuite — transmets-le au professeur dès maintenant.</p>
+                </div>
+                <button onClick={() => setNewTeacherCredentials(null)} className="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+              </div>
+            </div>
+          )}
           <form onSubmit={addTeacher} className="card p-4">
             <div className="font-semibold text-slate-700 mb-3">Ajouter / rattacher un professeur</div>
             <div className="grid md:grid-cols-2 gap-3">
               <input placeholder="Email du professeur" value={teacherForm.email} onChange={(e) => setTeacherForm({ ...teacherForm, email: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" required />
               <input placeholder="Matière enseignée" value={teacherForm.subject} onChange={(e) => setTeacherForm({ ...teacherForm, subject: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
-              <input placeholder="Nom (si nouveau compte)" value={teacherForm.name} onChange={(e) => setTeacherForm({ ...teacherForm, name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
-              <input placeholder="Mot de passe (si nouveau compte)" type="password" value={teacherForm.password} onChange={(e) => setTeacherForm({ ...teacherForm, password: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
+              <input placeholder="Nom (si nouveau compte)" value={teacherForm.name} onChange={(e) => setTeacherForm({ ...teacherForm, name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 md:col-span-2" />
             </div>
+            <p className="text-xs text-slate-400 mt-2">Si le professeur n'a pas encore de compte, indique son nom : un identifiant lui sera généré automatiquement à partir de son email.</p>
             <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Ajouter</button>
           </form>
           <div className="card divide-y divide-slate-100">
@@ -231,6 +249,9 @@ export default function EstablishmentDashboard() {
                     {s.name}
                   </button>
                   <span className="text-xs text-brand"> · {s.class_name}</span>
+                  {s.registration_number && (
+                    <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 align-middle">{s.registration_number}</span>
+                  )}
                   <div className="text-xs text-slate-500">{s.email}</div>
                 </div>
                 <button onClick={() => removeStudent(s.id)} className="text-xs px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100">Retirer</button>

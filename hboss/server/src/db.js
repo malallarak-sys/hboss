@@ -220,6 +220,21 @@ CREATE TABLE IF NOT EXISTS student_contacts (
   address TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Purchase request for a paid private course from an independent teacher.
+-- No online payment gateway is wired up (consistent with student_tuition,
+-- which is also recorded manually) — the teacher confirms once paid
+-- offline/by mobile money/etc., which grants access via course_enrollments.
+CREATE TABLE IF NOT EXISTS course_orders (
+  id TEXT PRIMARY KEY,
+  course_id TEXT REFERENCES courses(id) ON DELETE CASCADE,
+  student_id TEXT REFERENCES students(id) ON DELETE CASCADE,
+  amount REAL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid','cancelled')),
+  payment_note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  paid_at TEXT
+);
 `;
 
 db.exec(schema);
@@ -243,6 +258,7 @@ ensureColumns('students', {
   parent_job: 'TEXT',
   parent_contact: 'TEXT',
   parent_address: 'TEXT',
+  registration_number: 'TEXT',
 });
 
 ensureColumns('results', {
@@ -260,6 +276,42 @@ ensureColumns('establishments', {
   map_url: 'TEXT',
   gallery_images: "TEXT NOT NULL DEFAULT '[]'",
 });
+
+// Numéro d'inscription: auto-generated on enrollment, scoped per establishment
+// and per calendar year (format INS-<year>-<sequence, 4 digits>). Looks at
+// already-assigned numbers for that establishment/year to find the next free
+// sequence, so it stays correct even if called repeatedly during a backfill.
+function nextRegistrationNumber(estId, year) {
+  const prefix = `INS-${year}-`;
+  const rows = db.prepare(`
+    SELECT registration_number FROM students WHERE establishment_id = ? AND registration_number LIKE ?
+  `).all(estId, `${prefix}%`);
+  let maxSeq = 0;
+  for (const r of rows) {
+    const m = /-(\d+)$/.exec(r.registration_number || '');
+    if (m) maxSeq = Math.max(maxSeq, parseInt(m[1], 10));
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+}
+
+// One-time data migration: backfill a registration number for students that
+// were enrolled before this feature existed, in their original enrollment
+// order, using the year they were actually registered.
+const studentsMissingRegNumber = db.prepare(`
+  SELECT id, establishment_id, created_at FROM students
+  WHERE establishment_id IS NOT NULL AND (registration_number IS NULL OR registration_number = '')
+  ORDER BY establishment_id, created_at ASC
+`).all();
+if (studentsMissingRegNumber.length) {
+  const updateRegNumber = db.prepare('UPDATE students SET registration_number = ? WHERE id = ?');
+  const tx = db.transaction((rows) => {
+    for (const r of rows) {
+      const year = (r.created_at || '').slice(0, 4) || new Date().getFullYear().toString();
+      updateRegNumber.run(nextRegistrationNumber(r.establishment_id, year), r.id);
+    }
+  });
+  tx(studentsMissingRegNumber);
+}
 
 // One-time data migration: the student profile used to store a single set of
 // parent/tuteur fields directly on `students` (parent_name/parent_job/...).
@@ -283,5 +335,9 @@ if (legacyParents.length) {
   });
   tx(legacyParents);
 }
+
+// Exposed so routes (e.g. establishment.js on new student enrollment) can
+// generate a registration number using the exact same scheme as the migration.
+db.nextRegistrationNumber = nextRegistrationNumber;
 
 module.exports = db;

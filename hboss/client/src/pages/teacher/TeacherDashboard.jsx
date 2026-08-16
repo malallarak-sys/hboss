@@ -2,12 +2,19 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../lib/api';
 
-const TABS = ['Mes cours', 'Sessions live', 'Profil'];
+const TABS = ['Mes cours', 'Ventes', 'Sessions live', 'Profil'];
+const ORDER_STATUS_LABELS = { pending: 'En attente', paid: 'Payé', cancelled: 'Annulé' };
+const ORDER_STATUS_COLORS = { pending: 'bg-sun/20 text-navy', paid: 'bg-green-50 text-green-700', cancelled: 'bg-slate-100 text-slate-500' };
+
+function fmtAr(n) {
+  return new Intl.NumberFormat('fr-FR').format(Math.round(n || 0));
+}
 
 export default function TeacherDashboard() {
   const [tab, setTab] = useState(TABS[0]);
   const [courses, setCourses] = useState([]);
   const [sessions, setSessions] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [me, setMe] = useState(null);
   const [msg, setMsg] = useState('');
   const [courseForm, setCourseForm] = useState({ title: '', subject: '', type: 'private', description: '', level: '', price: '' });
@@ -15,10 +22,20 @@ export default function TeacherDashboard() {
 
   function loadCourses() { api.get('/teacher/courses').then((r) => setCourses(r.data)); }
   function loadSessions() { api.get('/teacher/live-sessions').then((r) => setSessions(r.data)); }
+  function loadOrders() { api.get('/teacher/orders').then((r) => setOrders(r.data)); }
   function loadMe() { api.get('/teacher/me').then((r) => setMe(r.data)); }
 
   useEffect(() => { loadCourses(); loadMe(); }, []);
   useEffect(() => { if (tab === 'Sessions live') loadSessions(); }, [tab]);
+  useEffect(() => { if (tab === 'Ventes') loadOrders(); }, [tab]);
+
+  async function confirmOrder(orderId, status) {
+    await api.patch(`/teacher/orders/${orderId}`, { status });
+    loadOrders(); loadCourses();
+  }
+
+  const revenue = orders.filter((o) => o.status === 'paid').reduce((sum, o) => sum + (o.amount || 0), 0);
+  const pendingOrders = orders.filter((o) => o.status === 'pending');
 
   async function createCourse(e) {
     e.preventDefault();
@@ -82,6 +99,47 @@ export default function TeacherDashboard() {
                 onDelete={() => deleteCourse(c.id)} onChanged={loadCourses} />
             ))}
             {courses.length === 0 && <p className="text-slate-400 text-sm">Aucun cours créé pour le moment.</p>}
+          </div>
+        </div>
+      )}
+
+      {tab === 'Ventes' && (
+        <div className="mt-6 space-y-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <div className="card p-4">
+              <div className="text-2xl font-extrabold text-green-700">{fmtAr(revenue)} Ar</div>
+              <div className="text-xs text-slate-500 mt-1">Revenu encaissé</div>
+            </div>
+            <div className="card p-4">
+              <div className="text-2xl font-extrabold text-navy">{pendingOrders.length}</div>
+              <div className="text-xs text-slate-500 mt-1">Demandes en attente</div>
+            </div>
+          </div>
+          <p className="text-xs text-slate-400">
+            H-BOSS n'encaisse pas de paiement en ligne pour l'instant : quand un élève achète un cours particulier payant,
+            une demande apparaît ici. Confirme-la une fois le paiement reçu (mobile money, espèces, virement…) pour donner
+            l'accès au cours.
+          </p>
+          <div className="card divide-y divide-slate-100">
+            {orders.map((o) => (
+              <div key={o.id} className="p-3 flex items-center justify-between flex-wrap gap-2 text-sm">
+                <div>
+                  <div className="font-medium text-navy">{o.student_name} <span className="text-xs text-slate-400">· {o.course_title}</span></div>
+                  <div className="text-xs text-slate-500">{o.student_email} · {new Date(o.created_at).toLocaleDateString('fr-FR')}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">{fmtAr(o.amount)} Ar</span>
+                  <span className={`text-xs px-2.5 py-1 rounded-full ${ORDER_STATUS_COLORS[o.status]}`}>{ORDER_STATUS_LABELS[o.status]}</span>
+                  {o.status === 'pending' && (
+                    <>
+                      <button onClick={() => confirmOrder(o.id, 'paid')} className="text-xs px-2.5 py-1 rounded-lg bg-green-600 text-white hover:bg-green-700">Confirmer le paiement</button>
+                      <button onClick={() => confirmOrder(o.id, 'cancelled')} className="text-xs px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100">Annuler</button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+            {orders.length === 0 && <p className="text-slate-400 text-sm p-4">Aucune vente pour le moment.</p>}
           </div>
         </div>
       )}

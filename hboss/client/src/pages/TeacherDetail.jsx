@@ -14,8 +14,12 @@ export default function TeacherDetail() {
   async function enroll(courseId) {
     if (!user || user.role !== 'student') { setMsg("Connecte-toi avec un compte élève pour t'inscrire."); return; }
     try {
-      await api.post(`/student/courses/${courseId}/enroll`);
-      setMsg('Inscription réussie ! Retrouve ce cours dans ton espace élève.');
+      const r = await api.post(`/student/courses/${courseId}/enroll`);
+      if (r.data.pending) {
+        setMsg(r.data.message || 'Demande d\'achat envoyée. Le professeur confirmera après réception du paiement.');
+      } else {
+        setMsg('Inscription réussie ! Retrouve ce cours dans ton espace élève.');
+      }
     } catch (e) {
       setMsg(e.response?.data?.error || 'Erreur lors de l\'inscription');
     }
@@ -46,9 +50,9 @@ export default function TeacherDetail() {
             <div className="text-sm text-brand">{c.subject} · {c.level}</div>
             <p className="text-sm text-slate-500 mt-1">{c.description}</p>
             <div className="flex items-center justify-between mt-3">
-              {c.price && <div className="text-sm font-semibold">{c.price} Ar</div>}
+              {c.price ? <div className="text-sm font-semibold">{c.price} Ar</div> : <div className="text-sm font-semibold text-green-700">Gratuit</div>}
               <button onClick={() => enroll(c.id)} className="text-sm px-3 py-1.5 rounded-lg bg-brand text-white hover:bg-brand-dark">
-                S'inscrire
+                {c.price ? 'Acheter' : "S'inscrire"}
               </button>
             </div>
           </div>

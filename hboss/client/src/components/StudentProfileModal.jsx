@@ -158,6 +158,7 @@ export default function StudentProfileModal({ studentId, onClose, onChanged }) {
                 <div className="text-xl font-bold text-navy">{data.name}</div>
                 <div className="text-sm text-slate-500">{data.email}</div>
                 <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                  {data.registration_number && <span className="px-2 py-1 rounded-full bg-navy text-white">N° {data.registration_number}</span>}
                   {data.matricule && <span className="px-2 py-1 rounded-full bg-slate-100 text-slate-600">Matricule {data.matricule}</span>}
                   {data.level && <span className="px-2 py-1 rounded-full bg-brand-light text-brand-dark">{data.level}</span>}
                   {data.class_name && <span className="px-2 py-1 rounded-full bg-navy-light/10 text-navy">{data.class_name}</span>}
@@ -280,13 +281,17 @@ export default function StudentProfileModal({ studentId, onClose, onChanged }) {
                     )}
                   </div>
                   {!editingSchool ? (
-                    <div className="card p-4 grid sm:grid-cols-3 gap-3 text-sm">
+                    <div className="card p-4 grid sm:grid-cols-4 gap-3 text-sm">
+                      <Field label="N° d'inscription" value={data.registration_number} />
                       <Field label="Classe" value={data.class_name} />
                       <Field label="Niveau" value={data.level} />
                       <Field label="Matricule" value={data.matricule} />
                     </div>
                   ) : (
                     <form onSubmit={saveSchool} className="card p-4 grid sm:grid-cols-3 gap-2">
+                      <div className="sm:col-span-3 text-xs text-slate-400">
+                        N° d'inscription : <span className="font-medium text-slate-500">{data.registration_number || '—'}</span> (généré automatiquement, non modifiable)
+                      </div>
                       <input placeholder="Classe (ex: Tle S1)" value={schoolForm.class_name} onChange={(e) => setSchoolForm({ ...schoolForm, class_name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
                       <input placeholder="Niveau (ex: Terminale)" value={schoolForm.level} onChange={(e) => setSchoolForm({ ...schoolForm, level: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
                       <input placeholder="Matricule" value={schoolForm.matricule} onChange={(e) => setSchoolForm({ ...schoolForm, matricule: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />

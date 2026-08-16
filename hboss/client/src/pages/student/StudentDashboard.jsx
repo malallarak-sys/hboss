@@ -66,10 +66,14 @@ export default function StudentDashboard() {
   );
 }
 
+const ORDER_STATUS_LABELS = { pending: 'En attente', paid: 'Confirmé', cancelled: 'Annulé' };
+const ORDER_STATUS_COLORS = { pending: 'bg-sun/20 text-navy', paid: 'bg-green-50 text-green-700', cancelled: 'bg-slate-100 text-slate-500' };
+
 function ChildSpace({ studentId, isSelf, childInfo }) {
   const [courses, setCourses] = useState([]);
   const [results, setResults] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [supportsByCourse, setSupportsByCourse] = useState({});
   const [expanded, setExpanded] = useState(null);
   const [selfId, setSelfId] = useState(null);
@@ -87,6 +91,7 @@ function ChildSpace({ studentId, isSelf, childInfo }) {
       api.get(`/student/${sid}/courses`).then((r) => setCourses(r.data));
       api.get(`/student/${sid}/results`).then((r) => setResults(r.data));
       api.get(`/student/${sid}/announcements`).then((r) => setAnnouncements(r.data));
+      api.get(`/student/${sid}/orders`).then((r) => setOrders(r.data));
     }
     load();
   }, [studentId, isSelf]);
@@ -163,6 +168,23 @@ function ChildSpace({ studentId, isSelf, childInfo }) {
             {courses.length === 0 && <p className="text-slate-400 text-sm">Aucun cours pour le moment.</p>}
           </div>
         </div>
+
+        {orders.filter((o) => o.status !== 'paid').length > 0 && (
+          <div>
+            <h2 className="font-bold text-navy mb-3">Mes achats de cours</h2>
+            <div className="card divide-y divide-slate-100">
+              {orders.filter((o) => o.status !== 'paid').map((o) => (
+                <div key={o.id} className="p-3 flex items-center justify-between text-sm">
+                  <div>
+                    <div className="font-medium text-navy">{o.course_title}</div>
+                    <div className="text-xs text-slate-500">{o.teacher_name} · {o.amount} Ar</div>
+                  </div>
+                  <span className={`text-xs px-2.5 py-1 rounded-full ${ORDER_STATUS_COLORS[o.status]}`}>{ORDER_STATUS_LABELS[o.status]}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div>
           <h2 className="font-bold text-navy mb-3">Résultats</h2>

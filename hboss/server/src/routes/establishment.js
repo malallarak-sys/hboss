@@ -4,7 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const sanitizeHtml = require('sanitize-html');
 const db = require('../db');
-const { id, UPLOADS_DIR } = require('../utils');
+const { id, UPLOADS_DIR, generateTempPassword } = require('../utils');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { establishmentIdForUser } = require('../helpers');
 
@@ -147,24 +147,29 @@ router.get('/teachers', (req, res) => {
   res.json(rows);
 });
 
-// Attach an existing teacher by email, or create a new teacher account rattaché
+// Attach an existing teacher by email, or create a new teacher account rattaché.
+// The establishment only needs to provide the teacher's email + name — the
+// login (password) is generated automatically and returned once so it can be
+// communicated to the teacher.
 router.post('/teachers', (req, res) => {
   const estId = establishmentIdForUser(req.user.id);
-  const { email, name, password, subject } = req.body;
+  const { email, name, subject } = req.body;
   if (!email) return res.status(400).json({ error: 'Email requis' });
   let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email.toLowerCase().trim());
   let teacherId;
+  let generatedPassword = null;
   if (user) {
     if (user.role !== 'teacher') return res.status(400).json({ error: 'Cet utilisateur n\'est pas un professeur' });
     const t = db.prepare('SELECT id FROM teachers WHERE user_id = ?').get(user.id);
     teacherId = t.id;
   } else {
-    if (!name || !password) return res.status(400).json({ error: 'Nom et mot de passe requis pour créer le compte' });
+    if (!name) return res.status(400).json({ error: 'Nom requis pour créer le compte' });
     const userId = id();
     teacherId = id();
+    generatedPassword = generateTempPassword();
     const tx = db.transaction(() => {
       db.prepare(`INSERT INTO users (id, email, password_hash, role, name, status) VALUES (?,?,?,?,?,?)`)
-        .run(userId, email.toLowerCase().trim(), bcrypt.hashSync(password, 10), 'teacher', name, 'active');
+        .run(userId, email.toLowerCase().trim(), bcrypt.hashSync(generatedPassword, 10), 'teacher', name, 'active');
       db.prepare(`INSERT INTO teachers (id, user_id, independent, bio, subjects) VALUES (?,?,?,?,?)`)
         .run(teacherId, userId, 0, '', subject || '');
     });
@@ -174,7 +179,7 @@ router.post('/teachers', (req, res) => {
   if (!already) {
     db.prepare('INSERT INTO teacher_establishments (teacher_id, establishment_id, subject) VALUES (?,?,?)').run(teacherId, estId, subject || '');
   }
-  res.status(201).json({ ok: true, teacherId });
+  res.status(201).json({ ok: true, teacherId, email: email.toLowerCase().trim(), generatedPassword });
 });
 
 router.delete('/teachers/:teacherId', (req, res) => {
@@ -245,7 +250,7 @@ router.patch('/teachers/:teacherId', (req, res) => {
 router.get('/students', (req, res) => {
   const estId = establishmentIdForUser(req.user.id);
   const rows = db.prepare(`
-    SELECT s.id, s.level, s.class_name, s.matricule, u.name, u.email, u.phone
+    SELECT s.id, s.level, s.class_name, s.matricule, s.registration_number, u.name, u.email, u.phone
     FROM students s JOIN users u ON s.user_id = u.id
     WHERE s.establishment_id = ? ORDER BY u.name
   `).all(estId);
@@ -260,19 +265,27 @@ router.post('/students', (req, res) => {
   let studentId;
   if (user) {
     if (user.role !== 'student') return res.status(400).json({ error: 'Cet utilisateur n\'est pas un élève' });
-    const s = db.prepare('SELECT id FROM students WHERE user_id = ?').get(user.id);
+    const s = db.prepare('SELECT * FROM students WHERE user_id = ?').get(user.id);
     studentId = s.id;
-    db.prepare('UPDATE students SET establishment_id = ?, level = COALESCE(?, level), class_name = COALESCE(?, class_name) WHERE id = ?')
-      .run(estId, level || null, class_name || null, studentId);
+    // A new enrollment at this establishment (first time here, or moving from
+    // another/no establishment) gets a fresh numéro d'inscription; re-linking
+    // to the same establishment keeps the one it already has.
+    const needsNewRegNumber = s.establishment_id !== estId || !s.registration_number;
+    const registrationNumber = needsNewRegNumber
+      ? db.nextRegistrationNumber(estId, new Date().getFullYear().toString())
+      : s.registration_number;
+    db.prepare('UPDATE students SET establishment_id = ?, level = COALESCE(?, level), class_name = COALESCE(?, class_name), registration_number = ? WHERE id = ?')
+      .run(estId, level || null, class_name || null, registrationNumber, studentId);
   } else {
     if (!name || !password) return res.status(400).json({ error: 'Nom et mot de passe requis pour créer le compte' });
     const userId = id();
     studentId = id();
+    const registrationNumber = db.nextRegistrationNumber(estId, new Date().getFullYear().toString());
     const tx = db.transaction(() => {
       db.prepare(`INSERT INTO users (id, email, password_hash, role, name, status) VALUES (?,?,?,?,?,?)`)
         .run(userId, email.toLowerCase().trim(), bcrypt.hashSync(password, 10), 'student', name, 'active');
-      db.prepare(`INSERT INTO students (id, user_id, establishment_id, level, class_name) VALUES (?,?,?,?,?)`)
-        .run(studentId, userId, estId, level || null, class_name || null);
+      db.prepare(`INSERT INTO students (id, user_id, establishment_id, level, class_name, registration_number) VALUES (?,?,?,?,?,?)`)
+        .run(studentId, userId, estId, level || null, class_name || null, registrationNumber);
     });
     tx();
   }
