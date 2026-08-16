@@ -178,7 +178,7 @@ router.patch('/students/:studentId', (req, res) => {
   const estId = establishmentIdForUser(req.user.id);
   const student = getStudentInEstablishment(req.params.studentId, estId);
   if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
-  const studentFields = ['level', 'class_name'];
+  const studentFields = ['level', 'class_name', 'matricule', 'parent_name', 'parent_job', 'parent_contact', 'parent_address'];
   const sUpdates = []; const sValues = [];
   for (const f of studentFields) { if (req.body[f] !== undefined) { sUpdates.push(`${f} = ?`); sValues.push(req.body[f]); } }
   if (sUpdates.length) { sValues.push(student.id); db.prepare(`UPDATE students SET ${sUpdates.join(', ')} WHERE id = ?`).run(...sValues); }

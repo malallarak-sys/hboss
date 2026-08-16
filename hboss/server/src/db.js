@@ -212,4 +212,25 @@ CREATE TABLE IF NOT EXISTS expenses (
 
 db.exec(schema);
 
+// Lightweight migration: add columns to pre-existing tables that predate them.
+// CREATE TABLE IF NOT EXISTS above only covers brand-new databases, so any
+// database that already had a `students` table (e.g. on a persistent volume
+// from an earlier deploy) needs these columns added explicitly.
+function ensureColumns(table, columns) {
+  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+  for (const [name, def] of Object.entries(columns)) {
+    if (!existing.has(name)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`);
+    }
+  }
+}
+
+ensureColumns('students', {
+  matricule: 'TEXT',
+  parent_name: 'TEXT',
+  parent_job: 'TEXT',
+  parent_contact: 'TEXT',
+  parent_address: 'TEXT',
+});
+
 module.exports = db;
