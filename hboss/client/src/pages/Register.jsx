@@ -41,7 +41,7 @@ export default function Register() {
 
   return (
     <div className="max-w-md mx-auto px-4 py-14">
-      <h1 className="text-2xl font-bold text-slate-800 text-center">Créer un compte H-BOSS</h1>
+      <h1 className="text-2xl font-bold text-navy text-center">Créer un compte H-BOSS</h1>
       <form onSubmit={onSubmit} className="card p-6 mt-6 space-y-4">
         {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>}
 
@@ -50,7 +50,7 @@ export default function Register() {
           <div className="grid grid-cols-2 gap-2 mt-1">
             {ROLES.map((r) => (
               <button type="button" key={r.value} onClick={() => update('role', r.value)}
-                className={`text-sm px-3 py-2 rounded-lg border ${form.role === r.value ? 'bg-violet-600 text-white border-violet-600' : 'border-slate-300 text-slate-600'}`}>
+                className={`text-sm px-3 py-2 rounded-lg border ${form.role === r.value ? 'bg-brand text-white border-brand' : 'border-slate-300 text-slate-600'}`}>
                 {r.label}
               </button>
             ))}
@@ -84,12 +84,12 @@ export default function Register() {
           </p>
         )}
 
-        <button disabled={loading} className="w-full py-2.5 rounded-lg bg-violet-600 text-white font-semibold hover:bg-violet-700 disabled:opacity-60">
+        <button disabled={loading} className="w-full py-2.5 rounded-lg bg-brand text-white font-semibold hover:bg-brand-dark disabled:opacity-60">
           {loading ? 'Création…' : 'Créer mon compte'}
         </button>
       </form>
       <p className="text-center text-sm text-slate-500 mt-4">
-        Déjà inscrit ? <Link to="/connexion" className="text-violet-700 font-medium">Se connecter</Link>
+        Déjà inscrit ? <Link to="/connexion" className="text-brand-dark font-medium">Se connecter</Link>
       </p>
     </div>
   );

@@ -26,28 +26,28 @@ export default function TeacherDetail() {
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-slate-800">{t.name}</h1>
+        <h1 className="text-3xl font-bold text-navy">{t.name}</h1>
         <span className="text-amber-500 font-semibold">★ {t.avg_rating?.toFixed?.(1) ?? '—'} ({t.rating_count || 0} avis)</span>
       </div>
-      <div className="text-violet-600 font-medium mt-1">{t.subjects}</div>
+      <div className="text-brand font-medium mt-1">{t.subjects}</div>
       <p className="text-slate-600 mt-4">{t.bio}</p>
       <div className="mt-3 text-sm text-slate-500">
         {t.diploma && <div>🎓 {t.diploma}</div>}
         {t.hourly_rate && <div>💰 {t.hourly_rate} Ar / heure</div>}
       </div>
 
-      {msg && <div className="mt-4 text-sm bg-violet-50 text-violet-700 border border-violet-200 rounded-lg px-3 py-2">{msg}</div>}
+      {msg && <div className="mt-4 text-sm bg-brand-light text-brand-dark border border-brand-light2 rounded-lg px-3 py-2">{msg}</div>}
 
-      <h2 className="text-xl font-bold text-slate-800 mt-10 mb-3">Cours particuliers proposés</h2>
+      <h2 className="text-xl font-bold text-navy mt-10 mb-3">Cours particuliers proposés</h2>
       <div className="grid md:grid-cols-2 gap-3">
         {t.courses?.map((c) => (
           <div key={c.id} className="card p-4">
-            <div className="font-semibold text-slate-800">{c.title}</div>
-            <div className="text-sm text-violet-600">{c.subject} · {c.level}</div>
+            <div className="font-semibold text-navy">{c.title}</div>
+            <div className="text-sm text-brand">{c.subject} · {c.level}</div>
             <p className="text-sm text-slate-500 mt-1">{c.description}</p>
             <div className="flex items-center justify-between mt-3">
               {c.price && <div className="text-sm font-semibold">{c.price} Ar</div>}
-              <button onClick={() => enroll(c.id)} className="text-sm px-3 py-1.5 rounded-lg bg-violet-600 text-white hover:bg-violet-700">
+              <button onClick={() => enroll(c.id)} className="text-sm px-3 py-1.5 rounded-lg bg-brand text-white hover:bg-brand-dark">
                 S'inscrire
               </button>
             </div>
@@ -56,7 +56,7 @@ export default function TeacherDetail() {
         {(!t.courses || t.courses.length === 0) && <p className="text-slate-400 text-sm">Aucun cours publié pour le moment.</p>}
       </div>
 
-      <h2 className="text-xl font-bold text-slate-800 mt-10 mb-3">Avis</h2>
+      <h2 className="text-xl font-bold text-navy mt-10 mb-3">Avis</h2>
       <div className="space-y-3">
         {t.reviews?.map((r) => (
           <div key={r.id} className="card p-4">

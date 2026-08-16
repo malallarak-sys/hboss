@@ -12,8 +12,8 @@ export default function EstablishmentDetail() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
-      <div className="text-xs font-semibold text-violet-600 uppercase tracking-wide">{est.city}</div>
-      <h1 className="text-3xl font-bold text-slate-800 mt-1">{est.name}</h1>
+      <div className="text-xs font-semibold text-brand uppercase tracking-wide">{est.city}</div>
+      <h1 className="text-3xl font-bold text-navy mt-1">{est.name}</h1>
       <p className="text-slate-600 mt-4">{est.description}</p>
       <div className="mt-4 text-sm text-slate-500 space-y-1">
         {est.address && <div>📍 {est.address}</div>}
@@ -21,18 +21,18 @@ export default function EstablishmentDetail() {
         {est.website && <div>🔗 {est.website}</div>}
       </div>
 
-      <h2 className="text-xl font-bold text-slate-800 mt-10 mb-3">Professeurs</h2>
+      <h2 className="text-xl font-bold text-navy mt-10 mb-3">Professeurs</h2>
       <div className="grid md:grid-cols-2 gap-3">
         {est.teachers?.map((t) => (
           <div key={t.id} className="card p-4">
-            <div className="font-semibold text-slate-800">{t.name}</div>
-            <div className="text-sm text-violet-600">{t.subject}</div>
+            <div className="font-semibold text-navy">{t.name}</div>
+            <div className="text-sm text-brand">{t.subject}</div>
           </div>
         ))}
         {(!est.teachers || est.teachers.length === 0) && <p className="text-slate-400 text-sm">Aucun professeur listé.</p>}
       </div>
 
-      <h2 className="text-xl font-bold text-slate-800 mt-10 mb-3">Avis</h2>
+      <h2 className="text-xl font-bold text-navy mt-10 mb-3">Avis</h2>
       <div className="space-y-3">
         {est.reviews?.map((r) => (
           <div key={r.id} className="card p-4">

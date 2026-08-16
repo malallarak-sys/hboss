@@ -203,7 +203,7 @@ export default function Live() {
     return (
       <div className="max-w-lg mx-auto px-4 py-16 text-center">
         <p className="text-red-600 font-medium">{error}</p>
-        <button onClick={() => navigate(-1)} className="mt-4 text-violet-700 underline">Retour</button>
+        <button onClick={() => navigate(-1)} className="mt-4 text-brand-dark underline">Retour</button>
       </div>
     );
   }
@@ -212,7 +212,7 @@ export default function Live() {
     <div className="max-w-7xl mx-auto px-4 py-6">
       <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-800">{info?.session?.title || 'Session live'}</h1>
+          <h1 className="text-xl font-bold text-navy">{info?.session?.title || 'Session live'}</h1>
           <div className="text-xs text-slate-500">Code de salle : <span className="font-mono">{code}</span> · {connected ? 'Connecté' : 'Connexion…'}</div>
         </div>
         {user.role === 'teacher' && info?.session && (
@@ -244,7 +244,7 @@ export default function Live() {
           <div className="flex items-center justify-center gap-3 mt-4">
             <ControlButton active={micOn} onClick={toggleMic} onLabel="🎙️" offLabel="🔇" />
             <ControlButton active={camOn} onClick={toggleCam} onLabel="📷" offLabel="🚫" />
-            <button onClick={toggleScreenShare} className={`w-11 h-11 rounded-full flex items-center justify-center text-lg ${screenSharing ? 'bg-violet-600 text-white' : 'bg-slate-200 text-slate-700'}`}>🖥️</button>
+            <button onClick={toggleScreenShare} className={`w-11 h-11 rounded-full flex items-center justify-center text-lg ${screenSharing ? 'bg-brand text-white' : 'bg-slate-200 text-slate-700'}`}>🖥️</button>
             <button onClick={toggleHand} className={`w-11 h-11 rounded-full flex items-center justify-center text-lg ${myHandRaised ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700'}`}>✋</button>
           </div>
         </div>
@@ -261,7 +261,7 @@ export default function Live() {
           <div className="flex-1 overflow-y-auto space-y-2 text-sm pr-1">
             {chat.map((m, i) => (
               <div key={i}>
-                <span className="font-semibold text-violet-700">{m.author}</span>
+                <span className="font-semibold text-brand-dark">{m.author}</span>
                 <span className="text-slate-600"> : {m.message}</span>
               </div>
             ))}
@@ -270,7 +270,7 @@ export default function Live() {
           <form onSubmit={sendChat} className="flex gap-2 mt-2">
             <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Message…"
               className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm flex-1" />
-            <button className="text-sm px-3 py-1.5 rounded-lg bg-violet-600 text-white">Envoyer</button>
+            <button className="text-sm px-3 py-1.5 rounded-lg bg-brand text-white">Envoyer</button>
           </form>
         </div>
       </div>

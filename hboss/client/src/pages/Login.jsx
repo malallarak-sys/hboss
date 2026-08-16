@@ -39,7 +39,7 @@ export default function Login() {
 
   return (
     <div className="max-w-md mx-auto px-4 py-14">
-      <h1 className="text-2xl font-bold text-slate-800 text-center">Connexion à H-BOSS</h1>
+      <h1 className="text-2xl font-bold text-navy text-center">Connexion à H-BOSS</h1>
       <form onSubmit={onSubmit} className="card p-6 mt-6 space-y-4">
         {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>}
         <div>
@@ -52,12 +52,12 @@ export default function Login() {
           <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" required
             className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2" />
         </div>
-        <button disabled={loading} className="w-full py-2.5 rounded-lg bg-violet-600 text-white font-semibold hover:bg-violet-700 disabled:opacity-60">
+        <button disabled={loading} className="w-full py-2.5 rounded-lg bg-brand text-white font-semibold hover:bg-brand-dark disabled:opacity-60">
           {loading ? 'Connexion…' : 'Se connecter'}
         </button>
       </form>
       <p className="text-center text-sm text-slate-500 mt-4">
-        Pas encore de compte ? <Link to="/inscription" className="text-violet-700 font-medium">S'inscrire</Link>
+        Pas encore de compte ? <Link to="/inscription" className="text-brand-dark font-medium">S'inscrire</Link>
       </p>
 
       <div className="mt-8 card p-4">
@@ -72,7 +72,7 @@ export default function Login() {
             ['parent@hboss.app', 'Parent'],
           ].map(([demoEmail, label]) => (
             <button key={demoEmail} onClick={() => fill(demoEmail)} type="button"
-              className="text-left px-2 py-1.5 rounded-md bg-violet-50 text-violet-700 hover:bg-violet-100">
+              className="text-left px-2 py-1.5 rounded-md bg-brand-light text-brand-dark hover:bg-brand-light2">
               {label}
             </button>
           ))}

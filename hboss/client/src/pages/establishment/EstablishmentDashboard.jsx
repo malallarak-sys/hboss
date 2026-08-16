@@ -77,16 +77,16 @@ export default function EstablishmentDashboard() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-slate-800">Espace Établissement</h1>
+      <h1 className="text-2xl font-bold text-navy">Espace Établissement</h1>
       <div className="flex gap-2 mt-5 border-b border-slate-200 overflow-x-auto">
         {TABS.map((t) => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === t ? 'border-violet-600 text-violet-700' : 'border-transparent text-slate-500'}`}>
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === t ? 'border-brand text-brand-dark' : 'border-transparent text-slate-500'}`}>
             {t}
           </button>
         ))}
       </div>
-      {msg && <div className="text-sm text-violet-700 bg-violet-50 border border-violet-200 rounded-lg px-3 py-2 mt-4">{msg}</div>}
+      {msg && <div className="text-sm text-brand-dark bg-brand-light border border-brand-light2 rounded-lg px-3 py-2 mt-4">{msg}</div>}
 
       {tab === 'Performance' && dashboard && (
         <div className="mt-6 space-y-6">
@@ -124,13 +124,13 @@ export default function EstablishmentDashboard() {
               <input placeholder="Nom (si nouveau compte)" value={teacherForm.name} onChange={(e) => setTeacherForm({ ...teacherForm, name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
               <input placeholder="Mot de passe (si nouveau compte)" type="password" value={teacherForm.password} onChange={(e) => setTeacherForm({ ...teacherForm, password: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
             </div>
-            <button className="mt-3 px-4 py-2 rounded-lg bg-violet-600 text-white font-medium hover:bg-violet-700">Ajouter</button>
+            <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Ajouter</button>
           </form>
           <div className="card divide-y divide-slate-100">
             {teachers.map((t) => (
               <div key={t.id} className="p-3 flex items-center justify-between">
                 <div>
-                  <div className="font-medium text-slate-800 text-sm">{t.name} <span className="text-xs text-violet-600">· {t.teaching_subject}</span></div>
+                  <div className="font-medium text-navy text-sm">{t.name} <span className="text-xs text-brand">· {t.teaching_subject}</span></div>
                   <div className="text-xs text-slate-500">{t.email}</div>
                 </div>
                 <button onClick={() => removeTeacher(t.id)} className="text-xs px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100">Retirer</button>
@@ -152,13 +152,13 @@ export default function EstablishmentDashboard() {
               <input placeholder="Nom (si nouveau compte)" value={studentForm.name} onChange={(e) => setStudentForm({ ...studentForm, name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
               <input placeholder="Mot de passe (si nouveau compte)" type="password" value={studentForm.password} onChange={(e) => setStudentForm({ ...studentForm, password: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
             </div>
-            <button className="mt-3 px-4 py-2 rounded-lg bg-violet-600 text-white font-medium hover:bg-violet-700">Inscrire</button>
+            <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Inscrire</button>
           </form>
           <div className="card divide-y divide-slate-100">
             {students.map((s) => (
               <div key={s.id} className="p-3 flex items-center justify-between">
                 <div>
-                  <div className="font-medium text-slate-800 text-sm">{s.name} <span className="text-xs text-violet-600">· {s.class_name}</span></div>
+                  <div className="font-medium text-navy text-sm">{s.name} <span className="text-xs text-brand">· {s.class_name}</span></div>
                   <div className="text-xs text-slate-500">{s.email}</div>
                 </div>
                 <button onClick={() => removeStudent(s.id)} className="text-xs px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100">Retirer</button>
@@ -182,7 +182,7 @@ export default function EstablishmentDashboard() {
               <input placeholder="Note /20" type="number" step="0.5" value={resultForm.grade} onChange={(e) => setResultForm({ ...resultForm, grade: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" required />
               <input placeholder="Période" value={resultForm.period} onChange={(e) => setResultForm({ ...resultForm, period: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
             </div>
-            <button className="mt-3 px-4 py-2 rounded-lg bg-violet-600 text-white font-medium hover:bg-violet-700">Enregistrer</button>
+            <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Enregistrer</button>
           </form>
           <div className="card divide-y divide-slate-100">
             {results.map((r) => (
@@ -202,12 +202,12 @@ export default function EstablishmentDashboard() {
             <div className="font-semibold text-slate-700 mb-3">Publier une annonce</div>
             <input placeholder="Titre" value={annForm.title} onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full mb-3" required />
             <textarea placeholder="Message" value={annForm.body} onChange={(e) => setAnnForm({ ...annForm, body: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full" rows={3} />
-            <button className="mt-3 px-4 py-2 rounded-lg bg-violet-600 text-white font-medium hover:bg-violet-700">Publier</button>
+            <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Publier</button>
           </form>
           <div className="space-y-3">
             {announcements.map((a) => (
               <div key={a.id} className="card p-4">
-                <div className="font-semibold text-slate-800">{a.title}</div>
+                <div className="font-semibold text-navy">{a.title}</div>
                 <p className="text-sm text-slate-500 mt-1">{a.body}</p>
               </div>
             ))}
@@ -228,7 +228,7 @@ export default function EstablishmentDashboard() {
             <input placeholder="Site web" value={me.website || ''} onChange={(e) => setMe({ ...me, website: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
           </div>
           <div className="text-xs text-slate-400">Statut : {me.status === 'approved' ? 'Validé, visible publiquement' : me.status === 'pending' ? 'En attente de validation par l\'administrateur' : 'Suspendu'}</div>
-          <button className="px-4 py-2 rounded-lg bg-violet-600 text-white font-medium hover:bg-violet-700">Enregistrer</button>
+          <button className="px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Enregistrer</button>
         </form>
       )}
     </div>
@@ -238,7 +238,7 @@ export default function EstablishmentDashboard() {
 function Stat({ label, value }) {
   return (
     <div className="card p-4">
-      <div className="text-2xl font-extrabold text-slate-800">{value}</div>
+      <div className="text-2xl font-extrabold text-navy">{value}</div>
       <div className="text-xs text-slate-500 mt-1">{label}</div>
     </div>
   );
@@ -252,7 +252,7 @@ function Bar({ label, value, count }) {
         <span className="font-semibold text-slate-700">{value}/20</span>
       </div>
       <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-        <div className="h-full bg-violet-500" style={{ width: `${Math.min(100, (value / 20) * 100)}%` }} />
+        <div className="h-full bg-brand-light0" style={{ width: `${Math.min(100, (value / 20) * 100)}%` }} />
       </div>
     </div>
   );

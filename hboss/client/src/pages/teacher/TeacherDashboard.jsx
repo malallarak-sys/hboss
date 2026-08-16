@@ -39,11 +39,11 @@ export default function TeacherDashboard() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-slate-800">Espace Professeur</h1>
+      <h1 className="text-2xl font-bold text-navy">Espace Professeur</h1>
       <div className="flex gap-2 mt-5 border-b border-slate-200">
         {TABS.map((t) => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === t ? 'border-violet-600 text-violet-700' : 'border-transparent text-slate-500'}`}>
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === t ? 'border-brand text-brand-dark' : 'border-transparent text-slate-500'}`}>
             {t}
           </button>
         ))}
@@ -72,7 +72,7 @@ export default function TeacherDashboard() {
               )}
               <textarea placeholder="Description" value={courseForm.description} onChange={(e) => setCourseForm({ ...courseForm, description: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 md:col-span-2" rows={2} />
             </div>
-            <button className="mt-3 px-4 py-2 rounded-lg bg-violet-600 text-white font-medium hover:bg-violet-700">Créer le cours</button>
+            <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Créer le cours</button>
           </form>
 
           <div className="space-y-3">
@@ -91,12 +91,12 @@ export default function TeacherDashboard() {
           {sessions.map((s) => (
             <div key={s.id} className="card p-4 flex items-center justify-between flex-wrap gap-2">
               <div>
-                <div className="font-semibold text-slate-800">{s.title}</div>
+                <div className="font-semibold text-navy">{s.title}</div>
                 <div className="text-xs text-slate-500">{s.course_title} · Code : <span className="font-mono">{s.room_code}</span></div>
               </div>
               <div className="flex items-center gap-2">
                 <span className={`text-xs px-2 py-0.5 rounded-full ${s.status === 'live' ? 'bg-green-100 text-green-700' : s.status === 'ended' ? 'bg-slate-100 text-slate-500' : 'bg-amber-100 text-amber-700'}`}>{s.status}</span>
-                <Link to={`/live/${s.room_code}`} className="text-xs px-3 py-1.5 rounded-lg bg-violet-600 text-white hover:bg-violet-700">Rejoindre</Link>
+                <Link to={`/live/${s.room_code}`} className="text-xs px-3 py-1.5 rounded-lg bg-brand text-white hover:bg-brand-dark">Rejoindre</Link>
               </div>
             </div>
           ))}
@@ -106,7 +106,7 @@ export default function TeacherDashboard() {
 
       {tab === 'Profil' && me && (
         <form onSubmit={updateMe} className="mt-6 card p-4 max-w-2xl space-y-3">
-          {msg && <div className="text-sm text-violet-700 bg-violet-50 border border-violet-200 rounded-lg px-3 py-2">{msg}</div>}
+          {msg && <div className="text-sm text-brand-dark bg-brand-light border border-brand-light2 rounded-lg px-3 py-2">{msg}</div>}
           <div className="font-semibold text-slate-700">Profil professionnel</div>
           <textarea placeholder="Description de votre parcours" value={me.bio || ''} onChange={(e) => setMe({ ...me, bio: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full" rows={4} />
           <input placeholder="Matières enseignées (séparées par des virgules)" value={me.subjects || ''} onChange={(e) => setMe({ ...me, subjects: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full" />
@@ -116,7 +116,7 @@ export default function TeacherDashboard() {
             <input type="checkbox" checked={!!me.independent} onChange={(e) => setMe({ ...me, independent: e.target.checked ? 1 : 0 })} />
             Proposer mes cours en tant que professeur indépendant (visible dans l'annuaire public)
           </label>
-          <button className="px-4 py-2 rounded-lg bg-violet-600 text-white font-medium hover:bg-violet-700">Enregistrer</button>
+          <button className="px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Enregistrer</button>
         </form>
       )}
     </div>
@@ -172,7 +172,7 @@ function CourseCard({ course, expanded, onToggle, onDelete, onChanged }) {
     <div className="card p-4">
       <div className="flex items-center justify-between cursor-pointer" onClick={onToggle}>
         <div>
-          <div className="font-semibold text-slate-800">{course.title}</div>
+          <div className="font-semibold text-navy">{course.title}</div>
           <div className="text-xs text-slate-500">
             {course.subject} · {course.type === 'establishment' ? (course.establishment_name || 'Établissement') : 'Cours particulier'} · {course.enrolled_count} élève(s)
           </div>
@@ -189,7 +189,7 @@ function CourseCard({ course, expanded, onToggle, onDelete, onChanged }) {
             <div className="text-sm font-semibold text-slate-600 mb-2">Élèves inscrits</div>
             <form onSubmit={addStudent} className="flex gap-2 mb-2">
               <input placeholder="Email élève" value={studentEmail} onChange={(e) => setStudentEmail(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-sm flex-1" />
-              <button className="text-xs px-2 py-1 rounded-lg bg-violet-600 text-white">+</button>
+              <button className="text-xs px-2 py-1 rounded-lg bg-brand text-white">+</button>
             </form>
             <ul className="text-sm space-y-1">
               {students.map((s) => <li key={s.id} className="text-slate-600">{s.name}</li>)}
@@ -203,12 +203,12 @@ function CourseCard({ course, expanded, onToggle, onDelete, onChanged }) {
               <input placeholder="Titre du support" value={supportTitle} onChange={(e) => setSupportTitle(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-sm w-full" required />
               <input type="file" onChange={(e) => setFile(e.target.files[0])} className="text-xs w-full" />
               <input placeholder="ou lien URL" value={supportLink} onChange={(e) => setSupportLink(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-sm w-full" />
-              <button className="text-xs px-2 py-1 rounded-lg bg-violet-600 text-white">Ajouter</button>
+              <button className="text-xs px-2 py-1 rounded-lg bg-brand text-white">Ajouter</button>
             </form>
             <ul className="text-sm space-y-1">
               {supports.map((s) => (
                 <li key={s.id}>
-                  <a href={s.file_path || s.link_url} target="_blank" rel="noreferrer" className="text-violet-600 hover:underline">{s.title}</a>
+                  <a href={s.file_path || s.link_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">{s.title}</a>
                 </li>
               ))}
               {supports.length === 0 && <li className="text-slate-400 text-xs">Aucun support.</li>}
@@ -219,7 +219,7 @@ function CourseCard({ course, expanded, onToggle, onDelete, onChanged }) {
             <div className="text-sm font-semibold text-slate-600 mb-2">Lancer un live</div>
             <form onSubmit={createLive} className="space-y-2">
               <input placeholder="Titre de la session" value={liveTitle} onChange={(e) => setLiveTitle(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1 text-sm w-full" />
-              <button className="text-xs px-2 py-1 rounded-lg bg-violet-600 text-white">Créer la session</button>
+              <button className="text-xs px-2 py-1 rounded-lg bg-brand text-white">Créer la session</button>
             </form>
             {lastSession && (
               <a href={`/live/${lastSession.room_code}`} target="_blank" rel="noreferrer" className="block mt-2 text-xs text-white bg-green-600 hover:bg-green-700 rounded-lg px-2 py-1.5 text-center">

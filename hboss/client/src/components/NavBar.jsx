@@ -24,23 +24,23 @@ export default function NavBar() {
   return (
     <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
       <div className="max-w-6xl mx-auto flex items-center justify-between px-4 py-3">
-        <Link to="/" className="flex items-center gap-2 font-extrabold text-xl text-violet-700">
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-violet-600 text-white text-sm">H</span>
+        <Link to="/" className="flex items-center gap-2 font-extrabold text-xl text-brand-dark">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand text-white text-sm">H</span>
           H-BOSS
         </Link>
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-          <Link to="/etablissements" className="hover:text-violet-700">Établissements</Link>
-          <Link to="/professeurs" className="hover:text-violet-700">Professeurs</Link>
+          <Link to="/etablissements" className="hover:text-brand-dark">Établissements</Link>
+          <Link to="/professeurs" className="hover:text-brand-dark">Professeurs</Link>
         </nav>
         <div className="flex items-center gap-3">
           {user ? (
             <>
               <span className="hidden sm:inline text-sm text-slate-500">
-                {user.name} · <span className="text-violet-700 font-medium">{ROLE_LABELS[user.role]}</span>
+                {user.name} · <span className="text-brand-dark font-medium">{ROLE_LABELS[user.role]}</span>
               </span>
               <Link
                 to={ROLE_HOME[user.role] || '/'}
-                className="text-sm font-semibold px-3 py-1.5 rounded-lg bg-violet-600 text-white hover:bg-violet-700"
+                className="text-sm font-semibold px-3 py-1.5 rounded-lg bg-brand text-white hover:bg-brand-dark"
               >
                 Mon espace
               </Link>
@@ -53,8 +53,8 @@ export default function NavBar() {
             </>
           ) : (
             <>
-              <Link to="/connexion" className="text-sm font-medium text-slate-600 hover:text-violet-700">Connexion</Link>
-              <Link to="/inscription" className="text-sm font-semibold px-3 py-1.5 rounded-lg bg-violet-600 text-white hover:bg-violet-700">
+              <Link to="/connexion" className="text-sm font-medium text-slate-600 hover:text-brand-dark">Connexion</Link>
+              <Link to="/inscription" className="text-sm font-semibold px-3 py-1.5 rounded-lg bg-brand text-white hover:bg-brand-dark">
                 S'inscrire
               </Link>
             </>

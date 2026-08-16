@@ -32,7 +32,7 @@ export default function StudentDashboard() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-slate-800">
+      <h1 className="text-2xl font-bold text-navy">
         {user.role === 'parent' ? 'Espace Parent' : 'Espace Élève'}
       </h1>
 
@@ -41,7 +41,7 @@ export default function StudentDashboard() {
           <div className="flex gap-2 flex-wrap items-center">
             {children.map((c) => (
               <button key={c.id} onClick={() => setActiveId(c.id)}
-                className={`px-3 py-1.5 rounded-full text-sm font-medium border ${activeId === c.id ? 'bg-violet-600 text-white border-violet-600' : 'border-slate-300 text-slate-600'}`}>
+                className={`px-3 py-1.5 rounded-full text-sm font-medium border ${activeId === c.id ? 'bg-brand text-white border-brand' : 'border-slate-300 text-slate-600'}`}>
                 {c.name}
               </button>
             ))}
@@ -106,13 +106,13 @@ function ChildSpace({ studentId, isSelf, childInfo }) {
     <div className="mt-6 grid lg:grid-cols-3 gap-6">
       <div className="lg:col-span-2 space-y-6">
         <div>
-          <h2 className="font-bold text-slate-800 mb-3">Mes cours</h2>
+          <h2 className="font-bold text-navy mb-3">Mes cours</h2>
           <div className="space-y-3">
             {courses.map((c) => (
               <div key={c.id} className="card p-4">
                 <div className="flex items-center justify-between cursor-pointer" onClick={() => toggleCourse(c.id)}>
                   <div>
-                    <div className="font-semibold text-slate-800">{c.title}</div>
+                    <div className="font-semibold text-navy">{c.title}</div>
                     <div className="text-xs text-slate-500">{c.subject} · {c.teacher_name} {c.establishment_name ? `· ${c.establishment_name}` : '· Cours particulier'}</div>
                   </div>
                   <span className="text-slate-400 text-sm">{expanded === c.id ? '▲' : '▼'}</span>
@@ -122,7 +122,7 @@ function ChildSpace({ studentId, isSelf, childInfo }) {
                     <div className="text-xs font-semibold text-slate-500 mb-2">Supports</div>
                     <ul className="text-sm space-y-1">
                       {(supportsByCourse[c.id] || []).map((s) => (
-                        <li key={s.id}><a href={s.file_path || s.link_url} target="_blank" rel="noreferrer" className="text-violet-600 hover:underline">{s.title}</a></li>
+                        <li key={s.id}><a href={s.file_path || s.link_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">{s.title}</a></li>
                       ))}
                       {(supportsByCourse[c.id] || []).length === 0 && <li className="text-slate-400 text-xs">Aucun support.</li>}
                     </ul>
@@ -135,8 +135,8 @@ function ChildSpace({ studentId, isSelf, childInfo }) {
         </div>
 
         <div>
-          <h2 className="font-bold text-slate-800 mb-3">Résultats</h2>
-          {avg && <div className="text-sm text-slate-500 mb-2">Moyenne générale : <span className="font-semibold text-slate-800">{avg}/20</span></div>}
+          <h2 className="font-bold text-navy mb-3">Résultats</h2>
+          {avg && <div className="text-sm text-slate-500 mb-2">Moyenne générale : <span className="font-semibold text-navy">{avg}/20</span></div>}
           <div className="card divide-y divide-slate-100">
             {results.map((r) => (
               <div key={r.id} className="p-3 flex items-center justify-between text-sm">
@@ -151,18 +151,18 @@ function ChildSpace({ studentId, isSelf, childInfo }) {
 
       <div className="space-y-6">
         <div>
-          <h2 className="font-bold text-slate-800 mb-3">Annonces de l'établissement</h2>
+          <h2 className="font-bold text-navy mb-3">Annonces de l'établissement</h2>
           <div className="space-y-3">
             {announcements.map((a) => (
               <div key={a.id} className="card p-3">
-                <div className="font-semibold text-sm text-slate-800">{a.title}</div>
+                <div className="font-semibold text-sm text-navy">{a.title}</div>
                 <p className="text-xs text-slate-500 mt-1">{a.body}</p>
               </div>
             ))}
             {announcements.length === 0 && <p className="text-slate-400 text-sm">Aucune annonce.</p>}
           </div>
         </div>
-        <Link to="/professeurs" className="block card p-4 text-center text-violet-700 font-medium hover:bg-violet-50">
+        <Link to="/professeurs" className="block card p-4 text-center text-brand-dark font-medium hover:bg-brand-light">
           🔎 Trouver un professeur particulier
         </Link>
       </div>

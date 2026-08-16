@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+@theme {
+  --color-brand: #ec4176;
+  --color-brand-dark: #d1275a;
+  --color-brand-light: #fdedf2;
+  --color-brand-light2: #fbd7e2;
+  --color-navy: #16213e;
+  --color-navy-dark: #0e1526;
+  --color-navy-light: #24365c;
+  --color-sun: #ffc93c;
+}
+
 :root {
   color-scheme: light;
 }
@@ -7,12 +18,12 @@
 body {
   margin: 0;
   font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
-  background: #f6f5fb;
+  background: #f5f6fb;
   color: #201f2b;
 }
 
 .card {
   background: #fff;
-  border: 1px solid #e6e4f0;
+  border: 1px solid #e7e6f2;
   border-radius: 14px;
 }
