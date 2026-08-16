@@ -16,6 +16,7 @@ const publicRoutes = require('./routes/public');
 const reviewRoutes = require('./routes/reviews');
 const liveRoutes = require('./routes/live');
 const { attachLiveSocket } = require('./liveSocket');
+const { UPLOADS_DIR } = require('./utils');
 
 // Auto-seed demo data on first boot (fresh/empty database only) — makes the
 // deployed instance immediately usable without a manual seed step.
@@ -31,7 +32,7 @@ const io = new Server(server, { cors: { origin: '*' } });
 
 app.use(cors());
 app.use(express.json());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(UPLOADS_DIR));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, service: 'hboss-api' }));
 

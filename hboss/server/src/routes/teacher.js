@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const db = require('../db');
-const { id, roomCode } = require('../utils');
+const { id, roomCode, UPLOADS_DIR } = require('../utils');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { teacherIdForUser } = require('../helpers');
 
@@ -11,7 +11,7 @@ router.use(authenticate, requireRole('teacher'));
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: path.join(__dirname, '..', 'uploads'),
+    destination: UPLOADS_DIR,
     filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_')}`),
   }),
   limits: { fileSize: 25 * 1024 * 1024 },
