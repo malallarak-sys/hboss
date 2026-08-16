@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  background: #f6f5fb;
+  color: #201f2b;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #e6e4f0;
+  border-radius: 14px;
+}

@@ -1,0 +1,157 @@
+const Database = require('better-sqlite3');
+const path = require('path');
+const fs = require('fs');
+
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data.sqlite');
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+const schema = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('admin','establishment','teacher','parent','student')),
+  name TEXT NOT NULL,
+  phone TEXT,
+  avatar_url TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS establishments (
+  id TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  address TEXT,
+  city TEXT,
+  phone TEXT,
+  website TEXT,
+  cover_image TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','suspended')),
+  live_enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS teachers (
+  id TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  bio TEXT,
+  subjects TEXT,
+  diploma TEXT,
+  hourly_rate REAL,
+  independent INTEGER NOT NULL DEFAULT 0,
+  avg_rating REAL DEFAULT 0,
+  rating_count INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS teacher_establishments (
+  teacher_id TEXT REFERENCES teachers(id) ON DELETE CASCADE,
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE CASCADE,
+  subject TEXT,
+  PRIMARY KEY (teacher_id, establishment_id)
+);
+
+CREATE TABLE IF NOT EXISTS students (
+  id TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE SET NULL,
+  level TEXT,
+  class_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS parents (
+  id TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS parent_student (
+  parent_id TEXT REFERENCES parents(id) ON DELETE CASCADE,
+  student_id TEXT REFERENCES students(id) ON DELETE CASCADE,
+  PRIMARY KEY (parent_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS courses (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  type TEXT NOT NULL CHECK(type IN ('establishment','private')),
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE SET NULL,
+  teacher_id TEXT REFERENCES teachers(id) ON DELETE CASCADE,
+  description TEXT,
+  level TEXT,
+  price REAL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS course_enrollments (
+  id TEXT PRIMARY KEY,
+  course_id TEXT REFERENCES courses(id) ON DELETE CASCADE,
+  student_id TEXT REFERENCES students(id) ON DELETE CASCADE,
+  enrolled_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(course_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS supports (
+  id TEXT PRIMARY KEY,
+  course_id TEXT REFERENCES courses(id) ON DELETE CASCADE,
+  teacher_id TEXT REFERENCES teachers(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  file_path TEXT,
+  link_url TEXT,
+  file_type TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS results (
+  id TEXT PRIMARY KEY,
+  student_id TEXT REFERENCES students(id) ON DELETE CASCADE,
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE SET NULL,
+  course_id TEXT REFERENCES courses(id) ON DELETE SET NULL,
+  subject TEXT NOT NULL,
+  grade REAL NOT NULL,
+  max_grade REAL NOT NULL DEFAULT 20,
+  period TEXT,
+  comment TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS live_sessions (
+  id TEXT PRIMARY KEY,
+  course_id TEXT REFERENCES courses(id) ON DELETE CASCADE,
+  teacher_id TEXT REFERENCES teachers(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  room_code TEXT UNIQUE NOT NULL,
+  scheduled_at TEXT,
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','live','ended')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,
+  target_type TEXT NOT NULL CHECK(target_type IN ('teacher','establishment')),
+  target_id TEXT NOT NULL,
+  author_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  comment TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id TEXT PRIMARY KEY,
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  body TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`;
+
+db.exec(schema);
+
+module.exports = db;
