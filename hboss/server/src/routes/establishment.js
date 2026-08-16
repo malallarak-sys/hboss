@@ -1,12 +1,22 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
+const path = require('path');
 const db = require('../db');
-const { id } = require('../utils');
+const { id, UPLOADS_DIR } = require('../utils');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { establishmentIdForUser } = require('../helpers');
 
 const router = express.Router();
 router.use(authenticate, requireRole('establishment'));
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOADS_DIR,
+    filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_')}`),
+  }),
+  limits: { fileSize: 25 * 1024 * 1024 },
+});
 
 router.get('/me', (req, res) => {
   const est = db.prepare('SELECT * FROM establishments WHERE user_id = ?').get(req.user.id);
@@ -143,6 +153,84 @@ router.delete('/students/:studentId', (req, res) => {
   res.json({ ok: true });
 });
 
+// --- Student profile (fiche élève) ---
+function getStudentInEstablishment(studentId, estId) {
+  return db.prepare('SELECT * FROM students WHERE id = ? AND establishment_id = ?').get(studentId, estId);
+}
+
+router.get('/students/:studentId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const student = getStudentInEstablishment(req.params.studentId, estId);
+  if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  const user = db.prepare('SELECT id, name, email, phone, avatar_url, created_at FROM users WHERE id = ?').get(student.user_id);
+  const documents = db.prepare('SELECT * FROM student_documents WHERE student_id = ? ORDER BY created_at DESC').all(student.id);
+  const results = db.prepare('SELECT * FROM results WHERE student_id = ? ORDER BY created_at DESC').all(student.id);
+  const courses = db.prepare(`
+    SELECT c.id, c.title, c.subject, u.name as teacher_name FROM course_enrollments ce
+    JOIN courses c ON ce.course_id = c.id JOIN teachers t ON c.teacher_id = t.id JOIN users u ON t.user_id = u.id
+    WHERE ce.student_id = ? ORDER BY c.title
+  `).all(student.id);
+  const tuition = db.prepare('SELECT * FROM student_tuition WHERE student_id = ? ORDER BY period DESC, created_at DESC').all(student.id);
+  res.json({ ...student, ...user, documents, results, courses, tuition });
+});
+
+router.patch('/students/:studentId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const student = getStudentInEstablishment(req.params.studentId, estId);
+  if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  const studentFields = ['level', 'class_name'];
+  const sUpdates = []; const sValues = [];
+  for (const f of studentFields) { if (req.body[f] !== undefined) { sUpdates.push(`${f} = ?`); sValues.push(req.body[f]); } }
+  if (sUpdates.length) { sValues.push(student.id); db.prepare(`UPDATE students SET ${sUpdates.join(', ')} WHERE id = ?`).run(...sValues); }
+  const userFields = ['name', 'phone'];
+  const uUpdates = []; const uValues = [];
+  for (const f of userFields) { if (req.body[f] !== undefined) { uUpdates.push(`${f} = ?`); uValues.push(req.body[f]); } }
+  if (uUpdates.length) { uValues.push(student.user_id); db.prepare(`UPDATE users SET ${uUpdates.join(', ')} WHERE id = ?`).run(...uValues); }
+  res.json({ ok: true });
+});
+
+router.post('/students/:studentId/photo', upload.single('file'), (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const student = getStudentInEstablishment(req.params.studentId, estId);
+  if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  if (!req.file) return res.status(400).json({ error: 'Aucune image envoyée' });
+  const avatarUrl = `/uploads/${req.file.filename}`;
+  db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(avatarUrl, student.user_id);
+  res.json({ avatar_url: avatarUrl });
+});
+
+router.get('/students/:studentId/documents', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const student = getStudentInEstablishment(req.params.studentId, estId);
+  if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  res.json(db.prepare('SELECT * FROM student_documents WHERE student_id = ? ORDER BY created_at DESC').all(student.id));
+});
+
+router.post('/students/:studentId/documents', upload.single('file'), (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const student = getStudentInEstablishment(req.params.studentId, estId);
+  if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  if (!req.file) return res.status(400).json({ error: 'Aucun fichier envoyé' });
+  const docId = id();
+  const filePath = `/uploads/${req.file.filename}`;
+  const fileType = path.extname(req.file.originalname).slice(1);
+  const title = req.body.title || req.file.originalname;
+  db.prepare('INSERT INTO student_documents (id, student_id, uploaded_by, title, file_path, file_type) VALUES (?,?,?,?,?,?)')
+    .run(docId, student.id, req.user.id, title, filePath, fileType);
+  res.status(201).json(db.prepare('SELECT * FROM student_documents WHERE id = ?').get(docId));
+});
+
+router.delete('/students/documents/:docId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const doc = db.prepare(`
+    SELECT sd.* FROM student_documents sd JOIN students s ON sd.student_id = s.id
+    WHERE sd.id = ? AND s.establishment_id = ?
+  `).get(req.params.docId, estId);
+  if (!doc) return res.status(404).json({ error: 'Document introuvable' });
+  db.prepare('DELETE FROM student_documents WHERE id = ?').run(req.params.docId);
+  res.json({ ok: true });
+});
+
 // --- Results ---
 router.get('/results', (req, res) => {
   const estId = establishmentIdForUser(req.user.id);
@@ -190,6 +278,182 @@ router.post('/announcements', (req, res) => {
   const annId = id();
   db.prepare('INSERT INTO announcements (id, establishment_id, title, body) VALUES (?,?,?,?)').run(annId, estId, title, body || '');
   res.status(201).json(db.prepare('SELECT * FROM announcements WHERE id = ?').get(annId));
+});
+
+// ============ Comptabilité ============
+
+// --- Paie professeurs ---
+router.get('/payroll', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const rows = db.prepare(`
+    SELECT p.*, u.name as teacher_name FROM teacher_payroll p
+    JOIN teachers t ON p.teacher_id = t.id JOIN users u ON t.user_id = u.id
+    WHERE p.establishment_id = ? ORDER BY p.period DESC, u.name
+  `).all(estId);
+  res.json(rows);
+});
+
+router.post('/payroll', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const { teacher_id, period, amount, status, notes } = req.body;
+  if (!teacher_id || !period || amount === undefined) return res.status(400).json({ error: 'Champs requis manquants' });
+  const attached = db.prepare('SELECT 1 FROM teacher_establishments WHERE teacher_id = ? AND establishment_id = ?').get(teacher_id, estId);
+  if (!attached) return res.status(404).json({ error: 'Professeur non rattaché à cet établissement' });
+  const payId = id();
+  const st = status === 'paid' ? 'paid' : 'pending';
+  db.prepare(`INSERT INTO teacher_payroll (id, teacher_id, establishment_id, period, amount, status, paid_at, notes) VALUES (?,?,?,?,?,?,?,?)`)
+    .run(payId, teacher_id, estId, period, amount, st, st === 'paid' ? new Date().toISOString() : null, notes || null);
+  res.status(201).json(db.prepare('SELECT * FROM teacher_payroll WHERE id = ?').get(payId));
+});
+
+router.patch('/payroll/:id', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const row = db.prepare('SELECT * FROM teacher_payroll WHERE id = ? AND establishment_id = ?').get(req.params.id, estId);
+  if (!row) return res.status(404).json({ error: 'Entrée introuvable' });
+  const { status, amount, notes } = req.body;
+  const updates = []; const values = [];
+  if (amount !== undefined) { updates.push('amount = ?'); values.push(amount); }
+  if (notes !== undefined) { updates.push('notes = ?'); values.push(notes); }
+  if (status !== undefined) {
+    updates.push('status = ?'); values.push(status);
+    updates.push('paid_at = ?'); values.push(status === 'paid' ? new Date().toISOString() : null);
+  }
+  if (updates.length) { values.push(req.params.id); db.prepare(`UPDATE teacher_payroll SET ${updates.join(', ')} WHERE id = ?`).run(...values); }
+  res.json(db.prepare('SELECT * FROM teacher_payroll WHERE id = ?').get(req.params.id));
+});
+
+router.delete('/payroll/:id', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  db.prepare('DELETE FROM teacher_payroll WHERE id = ? AND establishment_id = ?').run(req.params.id, estId);
+  res.json({ ok: true });
+});
+
+// --- Emploi du temps professeurs ---
+router.get('/schedule', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const order = "CASE sc.day_of_week WHEN 'Lundi' THEN 1 WHEN 'Mardi' THEN 2 WHEN 'Mercredi' THEN 3 WHEN 'Jeudi' THEN 4 WHEN 'Vendredi' THEN 5 WHEN 'Samedi' THEN 6 ELSE 7 END";
+  const rows = db.prepare(`
+    SELECT sc.*, u.name as teacher_name FROM teacher_schedule sc
+    JOIN teachers t ON sc.teacher_id = t.id JOIN users u ON t.user_id = u.id
+    WHERE sc.establishment_id = ? ORDER BY ${order}, sc.start_time
+  `).all(estId);
+  res.json(rows);
+});
+
+router.post('/schedule', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const { teacher_id, day_of_week, start_time, end_time, subject, class_name } = req.body;
+  if (!teacher_id || !day_of_week || !start_time || !end_time) return res.status(400).json({ error: 'Champs requis manquants' });
+  const attached = db.prepare('SELECT 1 FROM teacher_establishments WHERE teacher_id = ? AND establishment_id = ?').get(teacher_id, estId);
+  if (!attached) return res.status(404).json({ error: 'Professeur non rattaché à cet établissement' });
+  const schedId = id();
+  db.prepare(`INSERT INTO teacher_schedule (id, teacher_id, establishment_id, day_of_week, start_time, end_time, subject, class_name) VALUES (?,?,?,?,?,?,?,?)`)
+    .run(schedId, teacher_id, estId, day_of_week, start_time, end_time, subject || null, class_name || null);
+  res.status(201).json(db.prepare('SELECT * FROM teacher_schedule WHERE id = ?').get(schedId));
+});
+
+router.delete('/schedule/:id', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  db.prepare('DELETE FROM teacher_schedule WHERE id = ? AND establishment_id = ?').run(req.params.id, estId);
+  res.json({ ok: true });
+});
+
+// --- Écolage élèves ---
+function computeTuitionStatus(amountDue, amountPaid) {
+  if (amountPaid <= 0) return 'unpaid';
+  if (amountPaid >= amountDue) return 'paid';
+  return 'partial';
+}
+
+router.get('/tuition', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const rows = db.prepare(`
+    SELECT tu.*, u.name as student_name FROM student_tuition tu
+    JOIN students s ON tu.student_id = s.id JOIN users u ON s.user_id = u.id
+    WHERE tu.establishment_id = ? ORDER BY tu.period DESC, u.name
+  `).all(estId);
+  res.json(rows);
+});
+
+router.post('/tuition', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const { student_id, period, amount_due, due_date, notes } = req.body;
+  if (!student_id || !period || amount_due === undefined) return res.status(400).json({ error: 'Champs requis manquants' });
+  const student = getStudentInEstablishment(student_id, estId);
+  if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  const tId = id();
+  db.prepare(`INSERT INTO student_tuition (id, student_id, establishment_id, period, amount_due, amount_paid, due_date, status, notes) VALUES (?,?,?,?,?,0,?,?,?)`)
+    .run(tId, student_id, estId, period, amount_due, due_date || null, 'unpaid', notes || null);
+  res.status(201).json(db.prepare('SELECT * FROM student_tuition WHERE id = ?').get(tId));
+});
+
+router.patch('/tuition/:id', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const row = db.prepare('SELECT * FROM student_tuition WHERE id = ? AND establishment_id = ?').get(req.params.id, estId);
+  if (!row) return res.status(404).json({ error: 'Entrée introuvable' });
+  const { amount_paid, amount_due, notes } = req.body;
+  const newPaid = amount_paid !== undefined ? Number(amount_paid) : row.amount_paid;
+  const newDue = amount_due !== undefined ? Number(amount_due) : row.amount_due;
+  const status = computeTuitionStatus(newDue, newPaid);
+  db.prepare('UPDATE student_tuition SET amount_paid = ?, amount_due = ?, status = ?, paid_at = ?, notes = ? WHERE id = ?')
+    .run(newPaid, newDue, status, newPaid > 0 ? new Date().toISOString() : null, notes !== undefined ? notes : row.notes, req.params.id);
+  res.json(db.prepare('SELECT * FROM student_tuition WHERE id = ?').get(req.params.id));
+});
+
+router.delete('/tuition/:id', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  db.prepare('DELETE FROM student_tuition WHERE id = ? AND establishment_id = ?').run(req.params.id, estId);
+  res.json({ ok: true });
+});
+
+// --- Autres charges ---
+router.get('/expenses', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  res.json(db.prepare('SELECT * FROM expenses WHERE establishment_id = ? ORDER BY spent_at DESC, created_at DESC').all(estId));
+});
+
+router.post('/expenses', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const { category, label, amount, spent_at } = req.body;
+  if (!label || amount === undefined) return res.status(400).json({ error: 'Champs requis manquants' });
+  const expId = id();
+  db.prepare('INSERT INTO expenses (id, establishment_id, category, label, amount, spent_at) VALUES (?,?,?,?,?,?)')
+    .run(expId, estId, category || 'autre', label, amount, spent_at || new Date().toISOString().slice(0, 10));
+  res.status(201).json(db.prepare('SELECT * FROM expenses WHERE id = ?').get(expId));
+});
+
+router.delete('/expenses/:id', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  db.prepare('DELETE FROM expenses WHERE id = ? AND establishment_id = ?').run(req.params.id, estId);
+  res.json({ ok: true });
+});
+
+// --- Tableau de bord financier (charge / revenu global) ---
+router.get('/finance', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const revenue = db.prepare('SELECT COALESCE(SUM(amount_paid),0) as total FROM student_tuition WHERE establishment_id = ?').get(estId).total;
+  const tuitionDue = db.prepare('SELECT COALESCE(SUM(amount_due),0) as total FROM student_tuition WHERE establishment_id = ?').get(estId).total;
+  const payrollPaid = db.prepare("SELECT COALESCE(SUM(amount),0) as total FROM teacher_payroll WHERE establishment_id = ? AND status='paid'").get(estId).total;
+  const payrollPending = db.prepare("SELECT COALESCE(SUM(amount),0) as total FROM teacher_payroll WHERE establishment_id = ? AND status='pending'").get(estId).total;
+  const otherExpenses = db.prepare('SELECT COALESCE(SUM(amount),0) as total FROM expenses WHERE establishment_id = ?').get(estId).total;
+  const totalCharges = payrollPaid + otherExpenses;
+  const balance = revenue - totalCharges;
+  const revenueByMonth = db.prepare(`
+    SELECT substr(paid_at,1,7) as month, SUM(amount_paid) as total FROM student_tuition
+    WHERE establishment_id = ? AND paid_at IS NOT NULL GROUP BY month ORDER BY month
+  `).all(estId);
+  const chargesByMonth = db.prepare(`
+    SELECT month, SUM(total) as total FROM (
+      SELECT substr(paid_at,1,7) as month, amount as total FROM teacher_payroll WHERE establishment_id = ? AND status='paid' AND paid_at IS NOT NULL
+      UNION ALL
+      SELECT substr(spent_at,1,7) as month, amount as total FROM expenses WHERE establishment_id = ? AND spent_at IS NOT NULL
+    ) GROUP BY month ORDER BY month
+  `).all(estId, estId);
+  res.json({
+    revenue, tuitionDue, tuitionOutstanding: Math.max(0, tuitionDue - revenue),
+    payrollPaid, payrollPending, otherExpenses, totalCharges, balance,
+    revenueByMonth, chargesByMonth,
+  });
 });
 
 module.exports = router;

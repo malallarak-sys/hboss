@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import api from '../../lib/api';
+import StudentProfileModal from '../../components/StudentProfileModal';
+import Accounting from './Accounting';
 
-const TABS = ['Performance', 'Personnel', 'Élèves', 'Résultats', 'Annonces', 'Profil public'];
+const TABS = ['Performance', 'Personnel', 'Élèves', 'Résultats', 'Comptabilité', 'Annonces', 'Profil public'];
 
 export default function EstablishmentDashboard() {
   const [tab, setTab] = useState(TABS[0]);
   const [dashboard, setDashboard] = useState(null);
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
+  const [openStudentId, setOpenStudentId] = useState(null);
   const [results, setResults] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [me, setMe] = useState(null);
@@ -158,7 +161,10 @@ export default function EstablishmentDashboard() {
             {students.map((s) => (
               <div key={s.id} className="p-3 flex items-center justify-between">
                 <div>
-                  <div className="font-medium text-navy text-sm">{s.name} <span className="text-xs text-brand">· {s.class_name}</span></div>
+                  <button onClick={() => setOpenStudentId(s.id)} className="font-medium text-navy text-sm hover:text-brand-dark hover:underline text-left">
+                    {s.name}
+                  </button>
+                  <span className="text-xs text-brand"> · {s.class_name}</span>
                   <div className="text-xs text-slate-500">{s.email}</div>
                 </div>
                 <button onClick={() => removeStudent(s.id)} className="text-xs px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100">Retirer</button>
@@ -167,6 +173,14 @@ export default function EstablishmentDashboard() {
             {students.length === 0 && <p className="text-slate-400 text-sm p-4">Aucun élève inscrit.</p>}
           </div>
         </div>
+      )}
+
+      {openStudentId && (
+        <StudentProfileModal
+          studentId={openStudentId}
+          onClose={() => setOpenStudentId(null)}
+          onChanged={() => { loadStudents(); loadDashboard(); }}
+        />
       )}
 
       {tab === 'Résultats' && (
@@ -195,6 +209,8 @@ export default function EstablishmentDashboard() {
           </div>
         </div>
       )}
+
+      {tab === 'Comptabilité' && <Accounting teachers={teachers} students={students} />}
 
       {tab === 'Annonces' && (
         <div className="mt-6 space-y-6">

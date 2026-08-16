@@ -150,6 +150,64 @@ CREATE TABLE IF NOT EXISTS announcements (
   body TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS student_documents (
+  id TEXT PRIMARY KEY,
+  student_id TEXT REFERENCES students(id) ON DELETE CASCADE,
+  uploaded_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  file_type TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS teacher_payroll (
+  id TEXT PRIMARY KEY,
+  teacher_id TEXT REFERENCES teachers(id) ON DELETE CASCADE,
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE CASCADE,
+  period TEXT NOT NULL,
+  amount REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid')),
+  paid_at TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS teacher_schedule (
+  id TEXT PRIMARY KEY,
+  teacher_id TEXT REFERENCES teachers(id) ON DELETE CASCADE,
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE CASCADE,
+  day_of_week TEXT NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  subject TEXT,
+  class_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS student_tuition (
+  id TEXT PRIMARY KEY,
+  student_id TEXT REFERENCES students(id) ON DELETE CASCADE,
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE CASCADE,
+  period TEXT NOT NULL,
+  amount_due REAL NOT NULL,
+  amount_paid REAL NOT NULL DEFAULT 0,
+  due_date TEXT,
+  paid_at TEXT,
+  status TEXT NOT NULL DEFAULT 'unpaid' CHECK(status IN ('unpaid','partial','paid')),
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id TEXT PRIMARY KEY,
+  establishment_id TEXT REFERENCES establishments(id) ON DELETE CASCADE,
+  category TEXT NOT NULL DEFAULT 'autre',
+  label TEXT NOT NULL,
+  amount REAL NOT NULL,
+  spent_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 db.exec(schema);
