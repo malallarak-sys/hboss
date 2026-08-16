@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import api from '../../lib/api';
 import StudentProfileModal from '../../components/StudentProfileModal';
+import TeacherProfileModal from '../../components/TeacherProfileModal';
+import StudentSearchSelect from '../../components/StudentSearchSelect';
+import RichTextEditor from '../../components/RichTextEditor';
 import Accounting from './Accounting';
 
 const TABS = ['Performance', 'Personnel', 'Élèves', 'Résultats', 'Comptabilité', 'Annonces', 'Profil public'];
+const PERIOD_TYPE_LABELS = { trimestriel: 'Trimestriel', mensuel: 'Mensuel', global: 'Global' };
 
 export default function EstablishmentDashboard() {
   const [tab, setTab] = useState(TABS[0]);
@@ -11,15 +15,19 @@ export default function EstablishmentDashboard() {
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
   const [openStudentId, setOpenStudentId] = useState(null);
+  const [openTeacherId, setOpenTeacherId] = useState(null);
   const [results, setResults] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [me, setMe] = useState(null);
   const [msg, setMsg] = useState('');
+  const [subjects, setSubjects] = useState([]);
+  const [customSubjectMode, setCustomSubjectMode] = useState(false);
 
   const [teacherForm, setTeacherForm] = useState({ email: '', name: '', password: '', subject: '' });
   const [studentForm, setStudentForm] = useState({ email: '', name: '', password: '', level: '', class_name: '' });
-  const [resultForm, setResultForm] = useState({ student_id: '', subject: '', grade: '', period: '' });
+  const [resultForm, setResultForm] = useState({ student_id: '', subject: '', grade: '', period: '', period_type: 'trimestriel' });
   const [annForm, setAnnForm] = useState({ title: '', body: '' });
+  const [annFormKey, setAnnFormKey] = useState(0);
 
   function loadDashboard() { api.get('/establishment/dashboard').then((r) => setDashboard(r.data)); }
   function loadTeachers() { api.get('/establishment/teachers').then((r) => setTeachers(r.data)); }
@@ -27,10 +35,11 @@ export default function EstablishmentDashboard() {
   function loadResults() { api.get('/establishment/results').then((r) => setResults(r.data)); }
   function loadAnnouncements() { api.get('/establishment/announcements').then((r) => setAnnouncements(r.data)); }
   function loadMe() { api.get('/establishment/me').then((r) => setMe(r.data)); }
+  function loadSubjects() { api.get('/establishment/subjects').then((r) => setSubjects(r.data)); }
 
   useEffect(() => { loadDashboard(); loadTeachers(); loadStudents(); loadMe(); }, []);
   useEffect(() => {
-    if (tab === 'Résultats') loadResults();
+    if (tab === 'Résultats') { loadResults(); loadSubjects(); }
     if (tab === 'Annonces') loadAnnouncements();
   }, [tab]);
 
@@ -58,10 +67,13 @@ export default function EstablishmentDashboard() {
 
   async function addResult(e) {
     e.preventDefault(); setMsg('');
+    if (!resultForm.student_id) { setMsg('Sélectionnez un élève.'); return; }
+    if (!resultForm.subject) { setMsg('Sélectionnez ou saisissez une matière.'); return; }
     try {
       await api.post('/establishment/results', resultForm);
-      setResultForm({ student_id: '', subject: '', grade: '', period: '' });
-      loadResults(); loadDashboard();
+      setResultForm({ student_id: '', subject: '', grade: '', period: '', period_type: 'trimestriel' });
+      setCustomSubjectMode(false);
+      loadResults(); loadDashboard(); loadSubjects();
     } catch (err) { setMsg(err.response?.data?.error || 'Erreur'); }
   }
 
@@ -69,13 +81,56 @@ export default function EstablishmentDashboard() {
     e.preventDefault();
     await api.post('/establishment/announcements', annForm);
     setAnnForm({ title: '', body: '' });
+    setAnnFormKey((k) => k + 1);
     loadAnnouncements();
   }
+  async function removeAnnouncement(id) { await api.delete(`/establishment/announcements/${id}`); loadAnnouncements(); }
 
   async function updateProfile(e) {
     e.preventDefault();
     await api.patch('/establishment/me', me);
     setMsg('Profil mis à jour.');
+  }
+
+  async function uploadCoverImage(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const r = await api.post('/establishment/me/cover-image', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setMe(r.data);
+      setMsg('Photo de couverture mise à jour.');
+    } catch (err) { setMsg(err.response?.data?.error || 'Erreur lors de l\'envoi de la photo.'); }
+  }
+
+  async function uploadGalleryImage(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const r = await api.post('/establishment/me/gallery', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setMe(r.data);
+    } catch (err) { setMsg(err.response?.data?.error || 'Erreur lors de l\'envoi de l\'image.'); }
+  }
+
+  async function removeGalleryImage(url) {
+    const r = await api.delete('/establishment/me/gallery', { data: { url } });
+    setMe(r.data);
+  }
+
+  function useCurrentLocation() {
+    if (!navigator.geolocation) { setMsg('La géolocalisation n\'est pas disponible sur ce navigateur.'); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setMe((m) => ({ ...m, latitude: pos.coords.latitude, longitude: pos.coords.longitude }));
+        setMsg('Position actuelle récupérée. N\'oublie pas d\'enregistrer.');
+      },
+      () => setMsg('Impossible de récupérer la position actuelle.')
+    );
   }
 
   return (
@@ -133,7 +188,10 @@ export default function EstablishmentDashboard() {
             {teachers.map((t) => (
               <div key={t.id} className="p-3 flex items-center justify-between">
                 <div>
-                  <div className="font-medium text-navy text-sm">{t.name} <span className="text-xs text-brand">· {t.teaching_subject}</span></div>
+                  <button onClick={() => setOpenTeacherId(t.id)} className="font-medium text-navy text-sm hover:text-brand-dark hover:underline text-left">
+                    {t.name}
+                  </button>
+                  <span className="text-xs text-brand"> · {t.teaching_subject}</span>
                   <div className="text-xs text-slate-500">{t.email}</div>
                 </div>
                 <button onClick={() => removeTeacher(t.id)} className="text-xs px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100">Retirer</button>
@@ -141,6 +199,14 @@ export default function EstablishmentDashboard() {
             ))}
             {teachers.length === 0 && <p className="text-slate-400 text-sm p-4">Aucun professeur rattaché.</p>}
           </div>
+
+          {openTeacherId && (
+            <TeacherProfileModal
+              teacherId={openTeacherId}
+              onClose={() => setOpenTeacherId(null)}
+              onChanged={() => { loadTeachers(); loadDashboard(); }}
+            />
+          )}
         </div>
       )}
 
@@ -187,21 +253,51 @@ export default function EstablishmentDashboard() {
         <div className="mt-6 space-y-6">
           <form onSubmit={addResult} className="card p-4">
             <div className="font-semibold text-slate-700 mb-3">Saisir un résultat</div>
-            <div className="grid md:grid-cols-4 gap-3">
-              <select value={resultForm.student_id} onChange={(e) => setResultForm({ ...resultForm, student_id: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" required>
-                <option value="">Élève…</option>
-                {students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-              <input placeholder="Matière" value={resultForm.subject} onChange={(e) => setResultForm({ ...resultForm, subject: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" required />
+            <div className="grid md:grid-cols-5 gap-3">
+              <StudentSearchSelect
+                students={students}
+                value={resultForm.student_id}
+                onChange={(id) => setResultForm({ ...resultForm, student_id: id })}
+              />
+              {!customSubjectMode ? (
+                <select
+                  value={subjects.includes(resultForm.subject) ? resultForm.subject : ''}
+                  onChange={(e) => {
+                    if (e.target.value === '__other__') { setCustomSubjectMode(true); setResultForm({ ...resultForm, subject: '' }); }
+                    else setResultForm({ ...resultForm, subject: e.target.value });
+                  }}
+                  className="border border-slate-300 rounded-lg px-3 py-2"
+                >
+                  <option value="">Matière…</option>
+                  {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
+                  <option value="__other__">Autre…</option>
+                </select>
+              ) : (
+                <div className="flex gap-1">
+                  <input
+                    placeholder="Nouvelle matière"
+                    value={resultForm.subject}
+                    onChange={(e) => setResultForm({ ...resultForm, subject: e.target.value })}
+                    className="border border-slate-300 rounded-lg px-3 py-2 flex-1 min-w-0"
+                    autoFocus
+                  />
+                  <button type="button" onClick={() => { setCustomSubjectMode(false); setResultForm({ ...resultForm, subject: '' }); }} className="text-slate-400 hover:text-slate-600 px-1" title="Choisir dans la liste">&times;</button>
+                </div>
+              )}
               <input placeholder="Note /20" type="number" step="0.5" value={resultForm.grade} onChange={(e) => setResultForm({ ...resultForm, grade: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" required />
-              <input placeholder="Période" value={resultForm.period} onChange={(e) => setResultForm({ ...resultForm, period: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
+              <select value={resultForm.period_type} onChange={(e) => setResultForm({ ...resultForm, period_type: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2">
+                <option value="trimestriel">Trimestriel</option>
+                <option value="mensuel">Mensuel</option>
+                <option value="global">Global</option>
+              </select>
+              <input placeholder="Période (ex: Trimestre 1)" value={resultForm.period} onChange={(e) => setResultForm({ ...resultForm, period: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
             </div>
             <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Enregistrer</button>
           </form>
           <div className="card divide-y divide-slate-100">
             {results.map((r) => (
               <div key={r.id} className="p-3 flex items-center justify-between text-sm">
-                <div>{r.student_name} · {r.subject} <span className="text-slate-400">({r.period})</span></div>
+                <div>{r.student_name} · {r.subject} <span className="text-slate-400">({r.period})</span> <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">{PERIOD_TYPE_LABELS[r.period_type] || r.period_type}</span></div>
                 <div className="font-semibold">{r.grade}/{r.max_grade}</div>
               </div>
             ))}
@@ -217,14 +313,23 @@ export default function EstablishmentDashboard() {
           <form onSubmit={addAnnouncement} className="card p-4">
             <div className="font-semibold text-slate-700 mb-3">Publier une annonce</div>
             <input placeholder="Titre" value={annForm.title} onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full mb-3" required />
-            <textarea placeholder="Message" value={annForm.body} onChange={(e) => setAnnForm({ ...annForm, body: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full" rows={3} />
+            <RichTextEditor
+              key={annFormKey}
+              value={annForm.body}
+              onChange={(html) => setAnnForm((f) => ({ ...f, body: html }))}
+              uploadUrl="/establishment/announcements/upload-image"
+              placeholder="Rédigez votre annonce… mettez du texte en gras, en couleur, ajoutez une image…"
+            />
             <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Publier</button>
           </form>
           <div className="space-y-3">
             {announcements.map((a) => (
               <div key={a.id} className="card p-4">
-                <div className="font-semibold text-navy">{a.title}</div>
-                <p className="text-sm text-slate-500 mt-1">{a.body}</p>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="font-semibold text-navy">{a.title}</div>
+                  <button onClick={() => removeAnnouncement(a.id)} className="shrink-0 text-xs px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100">Suppr.</button>
+                </div>
+                <div className="rich-content text-sm text-slate-600 mt-2" dangerouslySetInnerHTML={{ __html: a.body }} />
               </div>
             ))}
             {announcements.length === 0 && <p className="text-slate-400 text-sm">Aucune annonce.</p>}
@@ -233,19 +338,119 @@ export default function EstablishmentDashboard() {
       )}
 
       {tab === 'Profil public' && me && (
-        <form onSubmit={updateProfile} className="mt-6 card p-4 max-w-2xl space-y-3">
-          <div className="font-semibold text-slate-700">Fiche vitrine (visible sur la page d'accueil)</div>
-          <input placeholder="Nom" value={me.name || ''} onChange={(e) => setMe({ ...me, name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full" />
-          <textarea placeholder="Description" value={me.description || ''} onChange={(e) => setMe({ ...me, description: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full" rows={3} />
-          <div className="grid md:grid-cols-2 gap-3">
-            <input placeholder="Ville" value={me.city || ''} onChange={(e) => setMe({ ...me, city: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
-            <input placeholder="Adresse" value={me.address || ''} onChange={(e) => setMe({ ...me, address: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
-            <input placeholder="Téléphone" value={me.phone || ''} onChange={(e) => setMe({ ...me, phone: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
-            <input placeholder="Site web" value={me.website || ''} onChange={(e) => setMe({ ...me, website: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
+        <div className="mt-6 max-w-2xl space-y-6">
+          {/* Photo de couverture */}
+          <div className="card p-4">
+            <div className="font-semibold text-slate-700 mb-3">Photo de couverture</div>
+            {me.cover_image ? (
+              <img src={me.cover_image} alt="Couverture" className="w-full h-40 object-cover rounded-lg mb-3" />
+            ) : (
+              <div className="w-full h-32 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 text-sm mb-3">Aucune photo de couverture</div>
+            )}
+            <label className="inline-block text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
+              {me.cover_image ? 'Changer la photo' : 'Ajouter une photo'}
+              <input type="file" accept="image/*" onChange={uploadCoverImage} className="hidden" />
+            </label>
           </div>
-          <div className="text-xs text-slate-400">Statut : {me.status === 'approved' ? 'Validé, visible publiquement' : me.status === 'pending' ? 'En attente de validation par l\'administrateur' : 'Suspendu'}</div>
-          <button className="px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Enregistrer</button>
-        </form>
+
+          {/* Galerie de photos */}
+          <div className="card p-4">
+            <div className="font-semibold text-slate-700 mb-3">Galerie de photos</div>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-3">
+              {(me.gallery_images || []).map((url) => (
+                <div key={url} className="relative group">
+                  <img src={url} alt="" className="w-full h-20 object-cover rounded-lg" />
+                  <button
+                    type="button"
+                    onClick={() => removeGalleryImage(url)}
+                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white text-xs leading-none flex items-center justify-center opacity-0 group-hover:opacity-100"
+                    title="Supprimer"
+                  >
+                    &times;
+                  </button>
+                </div>
+              ))}
+              {(!me.gallery_images || me.gallery_images.length === 0) && (
+                <p className="text-slate-400 text-sm col-span-full">Aucune image dans la galerie.</p>
+              )}
+            </div>
+            <label className="inline-block text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
+              + Ajouter une image
+              <input type="file" accept="image/*" onChange={uploadGalleryImage} className="hidden" />
+            </label>
+          </div>
+
+          {/* Fiche vitrine */}
+          <form onSubmit={updateProfile} className="card p-4 space-y-3">
+            <div className="font-semibold text-slate-700">Fiche vitrine (visible sur la page d'accueil)</div>
+            <input placeholder="Nom" value={me.name || ''} onChange={(e) => setMe({ ...me, name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full" />
+            <textarea placeholder="Description" value={me.description || ''} onChange={(e) => setMe({ ...me, description: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 w-full" rows={3} />
+            <div className="grid md:grid-cols-2 gap-3">
+              <input placeholder="Ville" value={me.city || ''} onChange={(e) => setMe({ ...me, city: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
+              <input placeholder="Adresse" value={me.address || ''} onChange={(e) => setMe({ ...me, address: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
+              <input placeholder="Téléphone" value={me.phone || ''} onChange={(e) => setMe({ ...me, phone: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
+              <input placeholder="Site web" value={me.website || ''} onChange={(e) => setMe({ ...me, website: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
+            </div>
+
+            {/* Localisation */}
+            <div className="pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between mb-2">
+                <div className="font-semibold text-slate-700 text-sm">Localisation</div>
+                <button type="button" onClick={useCurrentLocation} className="text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+                  📍 Utiliser ma position actuelle
+                </button>
+              </div>
+              <div className="grid md:grid-cols-2 gap-3 mb-2">
+                <input
+                  placeholder="Latitude (ex: -18.8792)"
+                  type="number" step="any"
+                  value={me.latitude ?? ''}
+                  onChange={(e) => setMe({ ...me, latitude: e.target.value === '' ? null : Number(e.target.value) })}
+                  className="border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+                <input
+                  placeholder="Longitude (ex: 47.5079)"
+                  type="number" step="any"
+                  value={me.longitude ?? ''}
+                  onChange={(e) => setMe({ ...me, longitude: e.target.value === '' ? null : Number(e.target.value) })}
+                  className="border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                placeholder="Lien Google Maps (optionnel)"
+                value={me.map_url || ''}
+                onChange={(e) => setMe({ ...me, map_url: e.target.value })}
+                className="border border-slate-300 rounded-lg px-3 py-2 text-sm w-full mb-2"
+              />
+              {me.latitude && me.longitude ? (
+                <div className="rounded-lg overflow-hidden border border-slate-200">
+                  <iframe
+                    title="Localisation sur la carte"
+                    className="w-full h-48"
+                    src={`https://maps.google.com/maps?q=${me.latitude},${me.longitude}&z=15&output=embed`}
+                    loading="lazy"
+                  />
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${me.latitude},${me.longitude}`}
+                    target="_blank" rel="noreferrer"
+                    className="block text-center text-xs py-1.5 bg-slate-50 text-brand-dark hover:bg-slate-100"
+                  >
+                    Ouvrir dans Google Maps
+                  </a>
+                </div>
+              ) : me.map_url ? (
+                <a href={me.map_url} target="_blank" rel="noreferrer" className="text-xs text-brand-dark hover:underline">
+                  🔗 Voir le lien de localisation
+                </a>
+              ) : (
+                <p className="text-xs text-slate-400">Aucune localisation définie pour le moment.</p>
+              )}
+            </div>
+
+            <div className="text-xs text-slate-400">Statut : {me.status === 'approved' ? 'Validé, visible publiquement' : me.status === 'pending' ? 'En attente de validation par l\'administrateur' : 'Suspendu'}</div>
+            <button className="px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Enregistrer</button>
+          </form>
+        </div>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
+const { v4: uuidv4 } = require('uuid');
 
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data.sqlite');
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
@@ -208,6 +209,17 @@ CREATE TABLE IF NOT EXISTS expenses (
   spent_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS student_contacts (
+  id TEXT PRIMARY KEY,
+  student_id TEXT REFERENCES students(id) ON DELETE CASCADE,
+  relation TEXT,
+  name TEXT,
+  job TEXT,
+  contact TEXT,
+  address TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 db.exec(schema);
@@ -232,5 +244,44 @@ ensureColumns('students', {
   parent_contact: 'TEXT',
   parent_address: 'TEXT',
 });
+
+ensureColumns('results', {
+  period_type: "TEXT NOT NULL DEFAULT 'trimestriel'",
+});
+
+ensureColumns('teachers', {
+  address: 'TEXT',
+  city: 'TEXT',
+});
+
+ensureColumns('establishments', {
+  latitude: 'REAL',
+  longitude: 'REAL',
+  map_url: 'TEXT',
+  gallery_images: "TEXT NOT NULL DEFAULT '[]'",
+});
+
+// One-time data migration: the student profile used to store a single set of
+// parent/tuteur fields directly on `students` (parent_name/parent_job/...).
+// It now supports several contacts per student via `student_contacts`. Carry
+// over any previously-entered parent info as that student's first contact,
+// so nothing is lost when the new multi-contact UI ships.
+const legacyParents = db.prepare(`
+  SELECT id, parent_name, parent_job, parent_contact, parent_address FROM students
+  WHERE parent_name IS NOT NULL
+    AND id NOT IN (SELECT DISTINCT student_id FROM student_contacts)
+`).all();
+if (legacyParents.length) {
+  const insertContact = db.prepare(`
+    INSERT INTO student_contacts (id, student_id, relation, name, job, contact, address)
+    VALUES (?,?,?,?,?,?,?)
+  `);
+  const tx = db.transaction((rows) => {
+    for (const r of rows) {
+      insertContact.run(uuidv4(), r.id, 'Parent', r.parent_name, r.parent_job, r.parent_contact, r.parent_address);
+    }
+  });
+  tx(legacyParents);
+}
 
 module.exports = db;

@@ -27,10 +27,17 @@ export default function Establishments() {
       </div>
       <div className="mt-8 grid md:grid-cols-3 gap-5">
         {list.map((e) => (
-          <Link to={`/etablissements/${e.id}`} key={e.id} className="card p-5 hover:shadow-lg transition-shadow">
-            <div className="text-xs font-semibold text-brand uppercase tracking-wide">{e.city}</div>
-            <h3 className="font-bold text-lg mt-1 text-navy">{e.name}</h3>
-            <p className="text-sm text-slate-500 mt-2 line-clamp-3">{e.description}</p>
+          <Link to={`/etablissements/${e.id}`} key={e.id} className="card overflow-hidden hover:shadow-lg transition-shadow">
+            {e.cover_image ? (
+              <img src={e.cover_image} alt={e.name} className="w-full h-32 object-cover" />
+            ) : (
+              <div className="w-full h-32 bg-slate-100" />
+            )}
+            <div className="p-5">
+              <div className="text-xs font-semibold text-brand uppercase tracking-wide">{e.city}</div>
+              <h3 className="font-bold text-lg mt-1 text-navy">{e.name}</h3>
+              <p className="text-sm text-slate-500 mt-2 line-clamp-3">{e.description}</p>
+            </div>
           </Link>
         ))}
         {list.length === 0 && <p className="text-slate-400">Aucun résultat.</p>}

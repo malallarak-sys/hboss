@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import api from '../../lib/api';
+import StudentSearchSelect from '../../components/StudentSearchSelect';
 
 const SUB_TABS = ['Tableau de bord', 'Paie professeurs', 'Emploi du temps', 'Écolage élèves', 'Autres charges'];
 const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 
 function fmt(n) {
   return new Intl.NumberFormat('fr-FR').format(Math.round(n || 0));
@@ -16,6 +18,11 @@ export default function Accounting({ teachers, students }) {
   const [tuition, setTuition] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [msg, setMsg] = useState('');
+  const [subjects, setSubjects] = useState([]);
+  const [customSubjectMode, setCustomSubjectMode] = useState(false);
+  const [customClassMode, setCustomClassMode] = useState(false);
+
+  const classNames = [...new Set((students || []).map((s) => s.class_name).filter(Boolean))].sort();
 
   const [payrollForm, setPayrollForm] = useState({ teacher_id: '', period: '', amount: '', status: 'pending', notes: '' });
   const [scheduleForm, setScheduleForm] = useState({ teacher_id: '', day_of_week: 'Lundi', start_time: '', end_time: '', subject: '', class_name: '' });
@@ -27,11 +34,12 @@ export default function Accounting({ teachers, students }) {
   function loadSchedule() { api.get('/establishment/schedule').then((r) => setSchedule(r.data)); }
   function loadTuition() { api.get('/establishment/tuition').then((r) => setTuition(r.data)); }
   function loadExpenses() { api.get('/establishment/expenses').then((r) => setExpenses(r.data)); }
+  function loadSubjects() { api.get('/establishment/subjects').then((r) => setSubjects(r.data)); }
 
   useEffect(() => {
     if (sub === 'Tableau de bord') loadFinance();
     if (sub === 'Paie professeurs') loadPayroll();
-    if (sub === 'Emploi du temps') loadSchedule();
+    if (sub === 'Emploi du temps') { loadSchedule(); loadSubjects(); }
     if (sub === 'Écolage élèves') loadTuition();
     if (sub === 'Autres charges') loadExpenses();
   }, [sub]);
@@ -52,13 +60,16 @@ export default function Accounting({ teachers, students }) {
     try {
       await api.post('/establishment/schedule', scheduleForm);
       setScheduleForm({ teacher_id: '', day_of_week: 'Lundi', start_time: '', end_time: '', subject: '', class_name: '' });
-      loadSchedule();
+      setCustomSubjectMode(false); setCustomClassMode(false);
+      loadSchedule(); loadSubjects();
     } catch (err) { setMsg(err.response?.data?.error || 'Erreur'); }
   }
   async function removeSchedule(id) { await api.delete(`/establishment/schedule/${id}`); loadSchedule(); }
 
   async function addTuition(e) {
     e.preventDefault(); setMsg('');
+    if (!tuitionForm.student_id) { setMsg('Sélectionnez un élève.'); return; }
+    if (!tuitionForm.period) { setMsg('Sélectionnez une période (mois).'); return; }
     try {
       await api.post('/establishment/tuition', tuitionForm);
       setTuitionForm({ student_id: '', period: '', amount_due: '', due_date: '' });
@@ -201,8 +212,56 @@ export default function Accounting({ teachers, students }) {
                 <input placeholder="Début" type="time" value={scheduleForm.start_time} onChange={(e) => setScheduleForm({ ...scheduleForm, start_time: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 flex-1" required />
                 <input placeholder="Fin" type="time" value={scheduleForm.end_time} onChange={(e) => setScheduleForm({ ...scheduleForm, end_time: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 flex-1" required />
               </div>
-              <input placeholder="Matière" value={scheduleForm.subject} onChange={(e) => setScheduleForm({ ...scheduleForm, subject: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
-              <input placeholder="Classe" value={scheduleForm.class_name} onChange={(e) => setScheduleForm({ ...scheduleForm, class_name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
+              {!customSubjectMode ? (
+                <select
+                  value={subjects.includes(scheduleForm.subject) ? scheduleForm.subject : ''}
+                  onChange={(e) => {
+                    if (e.target.value === '__other__') { setCustomSubjectMode(true); setScheduleForm({ ...scheduleForm, subject: '' }); }
+                    else setScheduleForm({ ...scheduleForm, subject: e.target.value });
+                  }}
+                  className="border border-slate-300 rounded-lg px-3 py-2"
+                >
+                  <option value="">Matière…</option>
+                  {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
+                  <option value="__other__">Autre…</option>
+                </select>
+              ) : (
+                <div className="flex gap-1">
+                  <input
+                    placeholder="Nouvelle matière"
+                    value={scheduleForm.subject}
+                    onChange={(e) => setScheduleForm({ ...scheduleForm, subject: e.target.value })}
+                    className="border border-slate-300 rounded-lg px-3 py-2 flex-1 min-w-0"
+                    autoFocus
+                  />
+                  <button type="button" onClick={() => { setCustomSubjectMode(false); setScheduleForm({ ...scheduleForm, subject: '' }); }} className="text-slate-400 hover:text-slate-600 px-1" title="Choisir dans la liste">&times;</button>
+                </div>
+              )}
+              {!customClassMode ? (
+                <select
+                  value={classNames.includes(scheduleForm.class_name) ? scheduleForm.class_name : ''}
+                  onChange={(e) => {
+                    if (e.target.value === '__other__') { setCustomClassMode(true); setScheduleForm({ ...scheduleForm, class_name: '' }); }
+                    else setScheduleForm({ ...scheduleForm, class_name: e.target.value });
+                  }}
+                  className="border border-slate-300 rounded-lg px-3 py-2"
+                >
+                  <option value="">Classe…</option>
+                  {classNames.map((c) => <option key={c} value={c}>{c}</option>)}
+                  <option value="__other__">Autre…</option>
+                </select>
+              ) : (
+                <div className="flex gap-1">
+                  <input
+                    placeholder="Nouvelle classe"
+                    value={scheduleForm.class_name}
+                    onChange={(e) => setScheduleForm({ ...scheduleForm, class_name: e.target.value })}
+                    className="border border-slate-300 rounded-lg px-3 py-2 flex-1 min-w-0"
+                    autoFocus
+                  />
+                  <button type="button" onClick={() => { setCustomClassMode(false); setScheduleForm({ ...scheduleForm, class_name: '' }); }} className="text-slate-400 hover:text-slate-600 px-1" title="Choisir dans la liste">&times;</button>
+                </div>
+              )}
             </div>
             <button className="mt-3 px-4 py-2 rounded-lg bg-brand text-white font-medium hover:bg-brand-dark">Ajouter</button>
           </form>
@@ -226,11 +285,15 @@ export default function Accounting({ teachers, students }) {
           <form onSubmit={addTuition} className="card p-4">
             <div className="font-semibold text-slate-700 mb-3">Ajouter une échéance d'écolage</div>
             <div className="grid md:grid-cols-4 gap-3">
-              <select value={tuitionForm.student_id} onChange={(e) => setTuitionForm({ ...tuitionForm, student_id: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" required>
-                <option value="">Élève…</option>
-                {students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              <StudentSearchSelect
+                students={students}
+                value={tuitionForm.student_id}
+                onChange={(id) => setTuitionForm({ ...tuitionForm, student_id: id })}
+              />
+              <select value={tuitionForm.period} onChange={(e) => setTuitionForm({ ...tuitionForm, period: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2">
+                <option value="">Période (mois)…</option>
+                {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
-              <input placeholder="Période (ex: Septembre 2026)" value={tuitionForm.period} onChange={(e) => setTuitionForm({ ...tuitionForm, period: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" required />
               <input placeholder="Montant dû (Ar)" type="number" value={tuitionForm.amount_due} onChange={(e) => setTuitionForm({ ...tuitionForm, amount_due: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" required />
               <input placeholder="Date limite" type="date" value={tuitionForm.due_date} onChange={(e) => setTuitionForm({ ...tuitionForm, due_date: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2" />
             </div>

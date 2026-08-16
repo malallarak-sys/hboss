@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import api from '../lib/api';
 
 const TABS = ['Informations générales', 'Information scolaire'];
+const PERIOD_FILTERS = [
+  { key: 'all', label: 'Tous' },
+  { key: 'trimestriel', label: 'Trimestriel' },
+  { key: 'mensuel', label: 'Mensuel' },
+  { key: 'global', label: 'Global' },
+];
+const PERIOD_TYPE_LABELS = { trimestriel: 'Trimestriel', mensuel: 'Mensuel', global: 'Global' };
 
 export default function StudentProfileModal({ studentId, onClose, onChanged }) {
   const [tab, setTab] = useState(TABS[0]);
@@ -9,23 +16,26 @@ export default function StudentProfileModal({ studentId, onClose, onChanged }) {
   const [msg, setMsg] = useState('');
 
   const [editingGeneral, setEditingGeneral] = useState(false);
-  const [generalForm, setGeneralForm] = useState({ name: '', phone: '', parent_name: '', parent_job: '', parent_contact: '', parent_address: '' });
+  const [generalForm, setGeneralForm] = useState({ name: '', phone: '' });
 
   const [editingSchool, setEditingSchool] = useState(false);
   const [schoolForm, setSchoolForm] = useState({ level: '', class_name: '', matricule: '' });
 
+  const emptyContact = { relation: '', name: '', job: '', contact: '', address: '' };
+  const [showAddContact, setShowAddContact] = useState(false);
+  const [newContact, setNewContact] = useState(emptyContact);
+  const [editingContactId, setEditingContactId] = useState(null);
+  const [editContact, setEditContact] = useState(emptyContact);
+
   const [docTitle, setDocTitle] = useState('');
   const photoInputRef = useRef(null);
   const docFileRef = useRef(null);
+  const [resultsFilter, setResultsFilter] = useState('all');
 
   function load() {
     api.get(`/establishment/students/${studentId}`).then((r) => {
       setData(r.data);
-      setGeneralForm({
-        name: r.data.name || '', phone: r.data.phone || '',
-        parent_name: r.data.parent_name || '', parent_job: r.data.parent_job || '',
-        parent_contact: r.data.parent_contact || '', parent_address: r.data.parent_address || '',
-      });
+      setGeneralForm({ name: r.data.name || '', phone: r.data.phone || '' });
       setSchoolForm({ level: r.data.level || '', class_name: r.data.class_name || '', matricule: r.data.matricule || '' });
     });
   }
@@ -81,6 +91,32 @@ export default function StudentProfileModal({ studentId, onClose, onChanged }) {
 
   async function removeDocument(docId) {
     await api.delete(`/establishment/students/documents/${docId}`);
+    load();
+  }
+
+  async function addContact(e) {
+    e.preventDefault(); setMsg('');
+    try {
+      await api.post(`/establishment/students/${studentId}/contacts`, newContact);
+      setNewContact(emptyContact); setShowAddContact(false); load();
+    } catch (err) { setMsg(err.response?.data?.error || 'Erreur'); }
+  }
+
+  function startEditContact(c) {
+    setEditingContactId(c.id);
+    setEditContact({ relation: c.relation || '', name: c.name || '', job: c.job || '', contact: c.contact || '', address: c.address || '' });
+  }
+
+  async function saveContact(e) {
+    e.preventDefault(); setMsg('');
+    try {
+      await api.patch(`/establishment/students/contacts/${editingContactId}`, editContact);
+      setEditingContactId(null); load();
+    } catch (err) { setMsg(err.response?.data?.error || 'Erreur'); }
+  }
+
+  async function removeContact(contactId) {
+    await api.delete(`/establishment/students/contacts/${contactId}`);
     load();
   }
 
@@ -170,26 +206,64 @@ export default function StudentProfileModal({ studentId, onClose, onChanged }) {
                 </div>
 
                 <div>
-                  <div className="font-semibold text-slate-700 text-sm mb-2">Parent / Tuteur</div>
-                  {!editingGeneral ? (
-                    <div className="card p-4 grid sm:grid-cols-2 gap-3 text-sm">
-                      <Field label="Nom" value={data.parent_name} />
-                      <Field label="Métier" value={data.parent_job} />
-                      <Field label="Contact" value={data.parent_contact} />
-                      <Field label="Localisation" value={data.parent_address} />
-                    </div>
-                  ) : (
-                    <form onSubmit={saveGeneral} className="card p-4 grid sm:grid-cols-2 gap-2">
-                      <input placeholder="Nom du parent / tuteur" value={generalForm.parent_name} onChange={(e) => setGeneralForm({ ...generalForm, parent_name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-                      <input placeholder="Métier" value={generalForm.parent_job} onChange={(e) => setGeneralForm({ ...generalForm, parent_job: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-                      <input placeholder="Contact (téléphone / email)" value={generalForm.parent_contact} onChange={(e) => setGeneralForm({ ...generalForm, parent_contact: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-                      <input placeholder="Localisation" value={generalForm.parent_address} onChange={(e) => setGeneralForm({ ...generalForm, parent_address: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-                      <div className="sm:col-span-2 flex gap-2 pt-1">
-                        <button className="px-4 py-2 rounded-lg bg-brand text-white text-sm font-medium hover:bg-brand-dark">Enregistrer</button>
-                        <button type="button" onClick={() => setEditingGeneral(false)} className="px-4 py-2 rounded-lg bg-slate-100 text-slate-600 text-sm">Annuler</button>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="font-semibold text-slate-700 text-sm">Parents / Tuteurs</div>
+                    {!showAddContact && (
+                      <button onClick={() => setShowAddContact(true)} className="text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+                        + Ajouter un parent / tuteur
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    {data.contacts?.map((c) => (
+                      <div key={c.id} className="card p-4">
+                        {editingContactId !== c.id ? (
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="grid sm:grid-cols-2 gap-3 text-sm flex-1">
+                              <Field label={c.relation || 'Relation'} value={c.name} />
+                              <Field label="Métier" value={c.job} />
+                              <Field label="Contact" value={c.contact} />
+                              <Field label="Localisation" value={c.address} />
+                            </div>
+                            <div className="flex gap-2 shrink-0">
+                              <button onClick={() => startEditContact(c)} className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">Modifier</button>
+                              <button onClick={() => removeContact(c.id)} className="text-xs px-2.5 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100">Suppr.</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <form onSubmit={saveContact} className="grid sm:grid-cols-2 gap-2">
+                            <input placeholder="Relation (ex: Père, Mère, Tuteur)" value={editContact.relation} onChange={(e) => setEditContact({ ...editContact, relation: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                            <input placeholder="Nom" value={editContact.name} onChange={(e) => setEditContact({ ...editContact, name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                            <input placeholder="Métier" value={editContact.job} onChange={(e) => setEditContact({ ...editContact, job: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                            <input placeholder="Contact (téléphone / email)" value={editContact.contact} onChange={(e) => setEditContact({ ...editContact, contact: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                            <input placeholder="Localisation" value={editContact.address} onChange={(e) => setEditContact({ ...editContact, address: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm sm:col-span-2" />
+                            <div className="sm:col-span-2 flex gap-2 pt-1">
+                              <button className="px-4 py-2 rounded-lg bg-brand text-white text-sm font-medium hover:bg-brand-dark">Enregistrer</button>
+                              <button type="button" onClick={() => setEditingContactId(null)} className="px-4 py-2 rounded-lg bg-slate-100 text-slate-600 text-sm">Annuler</button>
+                            </div>
+                          </form>
+                        )}
                       </div>
-                    </form>
-                  )}
+                    ))}
+                    {(!data.contacts || data.contacts.length === 0) && !showAddContact && (
+                      <p className="text-slate-400 text-sm">Aucun parent / tuteur enregistré pour cet élève.</p>
+                    )}
+
+                    {showAddContact && (
+                      <form onSubmit={addContact} className="card p-4 grid sm:grid-cols-2 gap-2">
+                        <input placeholder="Relation (ex: Père, Mère, Tuteur)" value={newContact.relation} onChange={(e) => setNewContact({ ...newContact, relation: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                        <input placeholder="Nom" value={newContact.name} onChange={(e) => setNewContact({ ...newContact, name: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                        <input placeholder="Métier" value={newContact.job} onChange={(e) => setNewContact({ ...newContact, job: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                        <input placeholder="Contact (téléphone / email)" value={newContact.contact} onChange={(e) => setNewContact({ ...newContact, contact: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                        <input placeholder="Localisation" value={newContact.address} onChange={(e) => setNewContact({ ...newContact, address: e.target.value })} className="border border-slate-300 rounded-lg px-3 py-2 text-sm sm:col-span-2" />
+                        <div className="sm:col-span-2 flex gap-2 pt-1">
+                          <button className="px-4 py-2 rounded-lg bg-brand text-white text-sm font-medium hover:bg-brand-dark">Ajouter</button>
+                          <button type="button" onClick={() => { setShowAddContact(false); setNewContact(emptyContact); }} className="px-4 py-2 rounded-lg bg-slate-100 text-slate-600 text-sm">Annuler</button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -258,15 +332,32 @@ export default function StudentProfileModal({ studentId, onClose, onChanged }) {
 
                 {/* Résultats */}
                 <div>
-                  <div className="font-semibold text-slate-700 text-sm mb-2">Résultats</div>
+                  <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+                    <div className="font-semibold text-slate-700 text-sm">Résultats</div>
+                    <div className="flex gap-1.5">
+                      {PERIOD_FILTERS.map((f) => (
+                        <button key={f.key} onClick={() => setResultsFilter(f.key)}
+                          className={`px-2.5 py-1 rounded-full text-xs font-medium ${resultsFilter === f.key ? 'bg-navy text-white' : 'bg-slate-100 text-slate-600'}`}>
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="card divide-y divide-slate-100">
-                    {data.results.map((r) => (
-                      <div key={r.id} className="p-3 flex items-center justify-between text-sm">
-                        <div>{r.subject} <span className="text-slate-400">({r.period || '—'})</span></div>
-                        <div className="font-semibold text-navy">{r.grade}/{r.max_grade}</div>
-                      </div>
-                    ))}
-                    {data.results.length === 0 && <p className="text-slate-400 text-sm p-4">Aucun résultat saisi pour cet élève.</p>}
+                    {data.results
+                      .filter((r) => resultsFilter === 'all' || (r.period_type || 'trimestriel') === resultsFilter)
+                      .map((r) => (
+                        <div key={r.id} className="p-3 flex items-center justify-between text-sm">
+                          <div>
+                            {r.subject} <span className="text-slate-400">({r.period || '—'})</span>{' '}
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">{PERIOD_TYPE_LABELS[r.period_type] || 'Trimestriel'}</span>
+                          </div>
+                          <div className="font-semibold text-navy">{r.grade}/{r.max_grade}</div>
+                        </div>
+                      ))}
+                    {data.results.filter((r) => resultsFilter === 'all' || (r.period_type || 'trimestriel') === resultsFilter).length === 0 && (
+                      <p className="text-slate-400 text-sm p-4">Aucun résultat pour ce filtre.</p>
+                    )}
                   </div>
                 </div>
 

@@ -22,7 +22,9 @@ router.get('/establishments/:id', (req, res) => {
     WHERE te.establishment_id = ?
   `).all(est.id);
   const reviews = db.prepare("SELECT r.*, u.name as author_name FROM reviews r JOIN users u ON r.author_id = u.id WHERE target_type='establishment' AND target_id = ? ORDER BY r.created_at DESC").all(est.id);
-  res.json({ ...est, teachers, reviews });
+  let gallery = [];
+  try { gallery = JSON.parse(est.gallery_images || '[]'); } catch { gallery = []; }
+  res.json({ ...est, gallery_images: gallery, teachers, reviews });
 });
 
 router.get('/teachers', (req, res) => {

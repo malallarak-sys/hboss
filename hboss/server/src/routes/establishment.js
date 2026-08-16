@@ -2,10 +2,45 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const path = require('path');
+const sanitizeHtml = require('sanitize-html');
 const db = require('../db');
 const { id, UPLOADS_DIR } = require('../utils');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { establishmentIdForUser } = require('../helpers');
+
+// Announcements support a small rich-text toolbar (bold/italic/underline,
+// font family/size, color, alignment, bullet list, inline images). Sanitize
+// on the way into the DB so a compromised/careless establishment account
+// can't stash arbitrary scripts in content served to student/parent accounts.
+function sanitizeAnnouncementBody(body) {
+  return sanitizeHtml(body || '', {
+    allowedTags: ['b', 'strong', 'i', 'em', 'u', 'span', 'p', 'br', 'div', 'ul', 'ol', 'li', 'a', 'img', 'h1', 'h2', 'h3'],
+    allowedAttributes: {
+      span: ['style'],
+      p: ['style'],
+      div: ['style'],
+      a: ['href', 'target', 'rel'],
+      img: ['src', 'alt', 'style'],
+      '*': ['style'],
+    },
+    allowedStyles: {
+      '*': {
+        color: [/.*/],
+        'background-color': [/.*/],
+        'font-size': [/.*/],
+        'font-family': [/.*/],
+        'text-align': [/.*/],
+        'font-weight': [/.*/],
+        'font-style': [/.*/],
+        'text-decoration': [/.*/],
+      },
+    },
+    allowedSchemes: ['http', 'https', 'data'],
+    transformTags: {
+      a: sanitizeHtml.simpleTransform('a', { target: '_blank', rel: 'noopener noreferrer' }),
+    },
+  });
+}
 
 const router = express.Router();
 router.use(authenticate, requireRole('establishment'));
@@ -18,20 +53,59 @@ const upload = multer({
   limits: { fileSize: 25 * 1024 * 1024 },
 });
 
+function serializeEst(est) {
+  if (!est) return est;
+  let gallery = [];
+  try { gallery = JSON.parse(est.gallery_images || '[]'); } catch { gallery = []; }
+  return { ...est, gallery_images: gallery };
+}
+
 router.get('/me', (req, res) => {
   const est = db.prepare('SELECT * FROM establishments WHERE user_id = ?').get(req.user.id);
   if (!est) return res.status(404).json({ error: 'Profil établissement introuvable' });
-  res.json(est);
+  res.json(serializeEst(est));
 });
 
 router.patch('/me', (req, res) => {
   const est = db.prepare('SELECT * FROM establishments WHERE user_id = ?').get(req.user.id);
   if (!est) return res.status(404).json({ error: 'Profil établissement introuvable' });
-  const fields = ['name', 'description', 'address', 'city', 'phone', 'website', 'cover_image'];
+  const fields = ['name', 'description', 'address', 'city', 'phone', 'website', 'cover_image', 'latitude', 'longitude', 'map_url'];
   const updates = []; const values = [];
   for (const f of fields) { if (req.body[f] !== undefined) { updates.push(`${f} = ?`); values.push(req.body[f]); } }
   if (updates.length) { values.push(est.id); db.prepare(`UPDATE establishments SET ${updates.join(', ')} WHERE id = ?`).run(...values); }
-  res.json(db.prepare('SELECT * FROM establishments WHERE id = ?').get(est.id));
+  res.json(serializeEst(db.prepare('SELECT * FROM establishments WHERE id = ?').get(est.id)));
+});
+
+router.post('/me/cover-image', upload.single('file'), (req, res) => {
+  const est = db.prepare('SELECT * FROM establishments WHERE user_id = ?').get(req.user.id);
+  if (!est) return res.status(404).json({ error: 'Profil établissement introuvable' });
+  if (!req.file) return res.status(400).json({ error: 'Fichier requis' });
+  const coverUrl = `/uploads/${req.file.filename}`;
+  db.prepare('UPDATE establishments SET cover_image = ? WHERE id = ?').run(coverUrl, est.id);
+  res.status(201).json(serializeEst(db.prepare('SELECT * FROM establishments WHERE id = ?').get(est.id)));
+});
+
+router.post('/me/gallery', upload.single('file'), (req, res) => {
+  const est = db.prepare('SELECT * FROM establishments WHERE user_id = ?').get(req.user.id);
+  if (!est) return res.status(404).json({ error: 'Profil établissement introuvable' });
+  if (!req.file) return res.status(400).json({ error: 'Fichier requis' });
+  const url = `/uploads/${req.file.filename}`;
+  let gallery = [];
+  try { gallery = JSON.parse(est.gallery_images || '[]'); } catch { gallery = []; }
+  gallery.push(url);
+  db.prepare('UPDATE establishments SET gallery_images = ? WHERE id = ?').run(JSON.stringify(gallery), est.id);
+  res.status(201).json(serializeEst(db.prepare('SELECT * FROM establishments WHERE id = ?').get(est.id)));
+});
+
+router.delete('/me/gallery', (req, res) => {
+  const est = db.prepare('SELECT * FROM establishments WHERE user_id = ?').get(req.user.id);
+  if (!est) return res.status(404).json({ error: 'Profil établissement introuvable' });
+  const { url } = req.body;
+  let gallery = [];
+  try { gallery = JSON.parse(est.gallery_images || '[]'); } catch { gallery = []; }
+  gallery = gallery.filter((g) => g !== url);
+  db.prepare('UPDATE establishments SET gallery_images = ? WHERE id = ?').run(JSON.stringify(gallery), est.id);
+  res.json(serializeEst(db.prepare('SELECT * FROM establishments WHERE id = ?').get(est.id)));
 });
 
 router.get('/dashboard', (req, res) => {
@@ -109,11 +183,69 @@ router.delete('/teachers/:teacherId', (req, res) => {
   res.json({ ok: true });
 });
 
+// --- Teacher profile (fiche professeur) ---
+function getTeacherInEstablishment(teacherId, estId) {
+  const link = db.prepare('SELECT * FROM teacher_establishments WHERE teacher_id = ? AND establishment_id = ?').get(teacherId, estId);
+  if (!link) return null;
+  const teacher = db.prepare('SELECT * FROM teachers WHERE id = ?').get(teacherId);
+  return teacher ? { ...teacher, teaching_subject: link.subject } : null;
+}
+
+router.get('/teachers/:teacherId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const teacher = getTeacherInEstablishment(req.params.teacherId, estId);
+  if (!teacher) return res.status(404).json({ error: 'Professeur introuvable dans cet établissement' });
+  const user = db.prepare('SELECT id, name, email, phone, avatar_url FROM users WHERE id = ?').get(teacher.user_id);
+  const courses = db.prepare(`
+    SELECT c.id, c.title, c.subject, c.level,
+      (SELECT COUNT(*) FROM course_enrollments ce WHERE ce.course_id = c.id) as enrolled_count
+    FROM courses c WHERE c.teacher_id = ? AND c.establishment_id = ? ORDER BY c.title
+  `).all(teacher.id, estId);
+  const courseIds = courses.map((c) => c.id);
+  let classes = [];
+  let results = [];
+  if (courseIds.length) {
+    const placeholders = courseIds.map(() => '?').join(',');
+    classes = db.prepare(`
+      SELECT DISTINCT s.class_name FROM course_enrollments ce
+      JOIN students s ON ce.student_id = s.id
+      WHERE ce.course_id IN (${placeholders}) AND s.class_name IS NOT NULL
+      ORDER BY s.class_name
+    `).all(...courseIds).map((r) => r.class_name);
+    results = db.prepare(`
+      SELECT r.*, u.name as student_name, c.title as course_title FROM results r
+      JOIN students s ON r.student_id = s.id JOIN users u ON s.user_id = u.id
+      JOIN courses c ON r.course_id = c.id
+      WHERE r.course_id IN (${placeholders})
+      ORDER BY r.created_at DESC
+    `).all(...courseIds);
+  }
+  res.json({ ...teacher, ...user, courses, classes, results });
+});
+
+router.patch('/teachers/:teacherId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const teacher = getTeacherInEstablishment(req.params.teacherId, estId);
+  if (!teacher) return res.status(404).json({ error: 'Professeur introuvable dans cet établissement' });
+  const teacherFields = ['bio', 'address', 'city', 'diploma'];
+  const tUpdates = []; const tValues = [];
+  for (const f of teacherFields) { if (req.body[f] !== undefined) { tUpdates.push(`${f} = ?`); tValues.push(req.body[f]); } }
+  if (tUpdates.length) { tValues.push(teacher.id); db.prepare(`UPDATE teachers SET ${tUpdates.join(', ')} WHERE id = ?`).run(...tValues); }
+  const userFields = ['name', 'phone'];
+  const uUpdates = []; const uValues = [];
+  for (const f of userFields) { if (req.body[f] !== undefined) { uUpdates.push(`${f} = ?`); uValues.push(req.body[f]); } }
+  if (uUpdates.length) { uValues.push(teacher.user_id); db.prepare(`UPDATE users SET ${uUpdates.join(', ')} WHERE id = ?`).run(...uValues); }
+  if (req.body.teaching_subject !== undefined) {
+    db.prepare('UPDATE teacher_establishments SET subject = ? WHERE teacher_id = ? AND establishment_id = ?').run(req.body.teaching_subject, teacher.id, estId);
+  }
+  res.json({ ok: true });
+});
+
 // --- Students management ---
 router.get('/students', (req, res) => {
   const estId = establishmentIdForUser(req.user.id);
   const rows = db.prepare(`
-    SELECT s.id, s.level, s.class_name, u.name, u.email, u.phone
+    SELECT s.id, s.level, s.class_name, s.matricule, u.name, u.email, u.phone
     FROM students s JOIN users u ON s.user_id = u.id
     WHERE s.establishment_id = ? ORDER BY u.name
   `).all(estId);
@@ -171,7 +303,8 @@ router.get('/students/:studentId', (req, res) => {
     WHERE ce.student_id = ? ORDER BY c.title
   `).all(student.id);
   const tuition = db.prepare('SELECT * FROM student_tuition WHERE student_id = ? ORDER BY period DESC, created_at DESC').all(student.id);
-  res.json({ ...student, ...user, documents, results, courses, tuition });
+  const contacts = db.prepare('SELECT * FROM student_contacts WHERE student_id = ? ORDER BY created_at ASC').all(student.id);
+  res.json({ ...student, ...user, documents, results, courses, tuition, contacts });
 });
 
 router.patch('/students/:studentId', (req, res) => {
@@ -197,6 +330,50 @@ router.post('/students/:studentId/photo', upload.single('file'), (req, res) => {
   const avatarUrl = `/uploads/${req.file.filename}`;
   db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(avatarUrl, student.user_id);
   res.json({ avatar_url: avatarUrl });
+});
+
+// --- Parents / tuteurs (plusieurs contacts possibles par élève) ---
+router.get('/students/:studentId/contacts', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const student = getStudentInEstablishment(req.params.studentId, estId);
+  if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  res.json(db.prepare('SELECT * FROM student_contacts WHERE student_id = ? ORDER BY created_at ASC').all(student.id));
+});
+
+router.post('/students/:studentId/contacts', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const student = getStudentInEstablishment(req.params.studentId, estId);
+  if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  const { relation, name, job, contact, address } = req.body;
+  const contactId = id();
+  db.prepare('INSERT INTO student_contacts (id, student_id, relation, name, job, contact, address) VALUES (?,?,?,?,?,?,?)')
+    .run(contactId, student.id, relation || null, name || null, job || null, contact || null, address || null);
+  res.status(201).json(db.prepare('SELECT * FROM student_contacts WHERE id = ?').get(contactId));
+});
+
+router.patch('/students/contacts/:contactId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const contact = db.prepare(`
+    SELECT sc.* FROM student_contacts sc JOIN students s ON sc.student_id = s.id
+    WHERE sc.id = ? AND s.establishment_id = ?
+  `).get(req.params.contactId, estId);
+  if (!contact) return res.status(404).json({ error: 'Contact introuvable' });
+  const fields = ['relation', 'name', 'job', 'contact', 'address'];
+  const updates = []; const values = [];
+  for (const f of fields) { if (req.body[f] !== undefined) { updates.push(`${f} = ?`); values.push(req.body[f]); } }
+  if (updates.length) { values.push(req.params.contactId); db.prepare(`UPDATE student_contacts SET ${updates.join(', ')} WHERE id = ?`).run(...values); }
+  res.json(db.prepare('SELECT * FROM student_contacts WHERE id = ?').get(req.params.contactId));
+});
+
+router.delete('/students/contacts/:contactId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const contact = db.prepare(`
+    SELECT sc.* FROM student_contacts sc JOIN students s ON sc.student_id = s.id
+    WHERE sc.id = ? AND s.establishment_id = ?
+  `).get(req.params.contactId, estId);
+  if (!contact) return res.status(404).json({ error: 'Contact introuvable' });
+  db.prepare('DELETE FROM student_contacts WHERE id = ?').run(req.params.contactId);
+  res.json({ ok: true });
 });
 
 router.get('/students/:studentId/documents', (req, res) => {
@@ -242,15 +419,18 @@ router.get('/results', (req, res) => {
   res.json(rows);
 });
 
+const VALID_PERIOD_TYPES = ['trimestriel', 'mensuel', 'global'];
+
 router.post('/results', (req, res) => {
   const estId = establishmentIdForUser(req.user.id);
-  const { student_id, subject, grade, max_grade, period, comment, course_id } = req.body;
+  const { student_id, subject, grade, max_grade, period, period_type, comment, course_id } = req.body;
   if (!student_id || !subject || grade === undefined) return res.status(400).json({ error: 'Champs requis manquants' });
   const student = db.prepare('SELECT * FROM students WHERE id = ? AND establishment_id = ?').get(student_id, estId);
   if (!student) return res.status(404).json({ error: 'Élève introuvable dans cet établissement' });
+  const pType = VALID_PERIOD_TYPES.includes(period_type) ? period_type : 'trimestriel';
   const resultId = id();
-  db.prepare(`INSERT INTO results (id, student_id, establishment_id, course_id, subject, grade, max_grade, period, comment) VALUES (?,?,?,?,?,?,?,?,?)`)
-    .run(resultId, student_id, estId, course_id || null, subject, grade, max_grade || 20, period || null, comment || null);
+  db.prepare(`INSERT INTO results (id, student_id, establishment_id, course_id, subject, grade, max_grade, period, period_type, comment) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+    .run(resultId, student_id, estId, course_id || null, subject, grade, max_grade || 20, period || null, pType, comment || null);
   res.status(201).json(db.prepare('SELECT * FROM results WHERE id = ?').get(resultId));
 });
 
@@ -265,6 +445,21 @@ router.get('/courses', (req, res) => {
   res.json(rows);
 });
 
+// --- Matières connues de l'établissement (pour les menus déroulants) ---
+router.get('/subjects', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const rows = db.prepare(`
+    SELECT DISTINCT subject FROM (
+      SELECT te.subject as subject FROM teacher_establishments te WHERE te.establishment_id = ?
+      UNION
+      SELECT c.subject as subject FROM courses c WHERE c.establishment_id = ?
+      UNION
+      SELECT r.subject as subject FROM results r WHERE r.establishment_id = ?
+    ) WHERE subject IS NOT NULL AND subject != '' ORDER BY subject
+  `).all(estId, estId, estId);
+  res.json(rows.map((r) => r.subject));
+});
+
 // --- Announcements ---
 router.get('/announcements', (req, res) => {
   const estId = establishmentIdForUser(req.user.id);
@@ -276,8 +471,32 @@ router.post('/announcements', (req, res) => {
   const { title, body } = req.body;
   if (!title) return res.status(400).json({ error: 'Titre requis' });
   const annId = id();
-  db.prepare('INSERT INTO announcements (id, establishment_id, title, body) VALUES (?,?,?,?)').run(annId, estId, title, body || '');
+  db.prepare('INSERT INTO announcements (id, establishment_id, title, body) VALUES (?,?,?,?)')
+    .run(annId, estId, title, sanitizeAnnouncementBody(body));
   res.status(201).json(db.prepare('SELECT * FROM announcements WHERE id = ?').get(annId));
+});
+
+router.patch('/announcements/:annId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const ann = db.prepare('SELECT * FROM announcements WHERE id = ? AND establishment_id = ?').get(req.params.annId, estId);
+  if (!ann) return res.status(404).json({ error: 'Annonce introuvable' });
+  const { title, body } = req.body;
+  db.prepare('UPDATE announcements SET title = ?, body = ? WHERE id = ?')
+    .run(title ?? ann.title, body !== undefined ? sanitizeAnnouncementBody(body) : ann.body, ann.id);
+  res.json(db.prepare('SELECT * FROM announcements WHERE id = ?').get(ann.id));
+});
+
+router.delete('/announcements/:annId', (req, res) => {
+  const estId = establishmentIdForUser(req.user.id);
+  const ann = db.prepare('SELECT * FROM announcements WHERE id = ? AND establishment_id = ?').get(req.params.annId, estId);
+  if (!ann) return res.status(404).json({ error: 'Annonce introuvable' });
+  db.prepare('DELETE FROM announcements WHERE id = ?').run(ann.id);
+  res.json({ ok: true });
+});
+
+router.post('/announcements/upload-image', upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Fichier requis' });
+  res.status(201).json({ url: `/uploads/${req.file.filename}` });
 });
 
 // ============ Comptabilité ============

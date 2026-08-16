@@ -101,9 +101,39 @@ function ChildSpace({ studentId, isSelf, childInfo }) {
   }
 
   const avg = results.length ? (results.reduce((a, r) => a + (r.grade * 20 / r.max_grade), 0) / results.length).toFixed(1) : null;
+  const isRecent = (createdAt) => createdAt && (Date.now() - new Date(createdAt).getTime()) < 3 * 24 * 3600 * 1000;
 
   return (
-    <div className="mt-6 grid lg:grid-cols-3 gap-6">
+    <div className="mt-6 space-y-6">
+      {announcements.length > 0 && (
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-xl">📢</span>
+            <h2 className="font-bold text-navy text-lg">Annonces de l'établissement</h2>
+            {announcements.some((a) => isRecent(a.created_at)) && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand text-white animate-pulse">NOUVEAU</span>
+            )}
+          </div>
+          <div className="space-y-3">
+            {announcements.map((a) => (
+              <div key={a.id} className={`card p-5 border-l-4 ${isRecent(a.created_at) ? 'border-l-brand shadow-md' : 'border-l-navy-light'}`}>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="font-bold text-navy text-base">{a.title}</div>
+                  <div className="flex items-center gap-2">
+                    {isRecent(a.created_at) && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-light text-brand-dark">NOUVEAU</span>
+                    )}
+                    <span className="text-xs text-slate-400">{new Date(a.created_at).toLocaleDateString('fr-FR')}</span>
+                  </div>
+                </div>
+                <div className="rich-content text-sm text-slate-600 mt-2" dangerouslySetInnerHTML={{ __html: a.body }} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="grid lg:grid-cols-3 gap-6">
       <div className="lg:col-span-2 space-y-6">
         <div>
           <h2 className="font-bold text-navy mb-3">Mes cours</h2>
@@ -150,21 +180,10 @@ function ChildSpace({ studentId, isSelf, childInfo }) {
       </div>
 
       <div className="space-y-6">
-        <div>
-          <h2 className="font-bold text-navy mb-3">Annonces de l'établissement</h2>
-          <div className="space-y-3">
-            {announcements.map((a) => (
-              <div key={a.id} className="card p-3">
-                <div className="font-semibold text-sm text-navy">{a.title}</div>
-                <p className="text-xs text-slate-500 mt-1">{a.body}</p>
-              </div>
-            ))}
-            {announcements.length === 0 && <p className="text-slate-400 text-sm">Aucune annonce.</p>}
-          </div>
-        </div>
         <Link to="/professeurs" className="block card p-4 text-center text-brand-dark font-medium hover:bg-brand-light">
           🔎 Trouver un professeur particulier
         </Link>
+      </div>
       </div>
     </div>
   );

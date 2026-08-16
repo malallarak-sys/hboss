@@ -12,6 +12,9 @@ export default function EstablishmentDetail() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
+      {est.cover_image && (
+        <img src={est.cover_image} alt={est.name} className="w-full h-56 md:h-72 object-cover rounded-2xl mb-6" />
+      )}
       <div className="text-xs font-semibold text-brand uppercase tracking-wide">{est.city}</div>
       <h1 className="text-3xl font-bold text-navy mt-1">{est.name}</h1>
       <p className="text-slate-600 mt-4">{est.description}</p>
@@ -20,6 +23,44 @@ export default function EstablishmentDetail() {
         {est.phone && <div>📞 {est.phone}</div>}
         {est.website && <div>🔗 {est.website}</div>}
       </div>
+
+      {est.gallery_images?.length > 0 && (
+        <>
+          <h2 className="text-xl font-bold text-navy mt-10 mb-3">Galerie</h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            {est.gallery_images.map((url) => (
+              <img key={url} src={url} alt="" className="w-full h-32 object-cover rounded-lg" />
+            ))}
+          </div>
+        </>
+      )}
+
+      {(est.latitude && est.longitude) || est.map_url ? (
+        <>
+          <h2 className="text-xl font-bold text-navy mt-10 mb-3">Localisation</h2>
+          {est.latitude && est.longitude ? (
+            <div className="rounded-xl overflow-hidden border border-slate-200">
+              <iframe
+                title="Localisation"
+                className="w-full h-64"
+                src={`https://maps.google.com/maps?q=${est.latitude},${est.longitude}&z=15&output=embed`}
+                loading="lazy"
+              />
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${est.latitude},${est.longitude}`}
+                target="_blank" rel="noreferrer"
+                className="block text-center text-sm py-2 bg-slate-50 text-brand-dark hover:bg-slate-100"
+              >
+                Ouvrir dans Google Maps
+              </a>
+            </div>
+          ) : (
+            <a href={est.map_url} target="_blank" rel="noreferrer" className="text-sm text-brand-dark hover:underline">
+              🔗 Voir la localisation
+            </a>
+          )}
+        </>
+      ) : null}
 
       <h2 className="text-xl font-bold text-navy mt-10 mb-3">Professeurs</h2>
       <div className="grid md:grid-cols-2 gap-3">
